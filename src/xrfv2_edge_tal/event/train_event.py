@@ -32,12 +32,17 @@ def _set_seed(seed: int) -> None:
 
 
 def _adapter_from_name(
-    adapter_name: str, data_root: str, seed: int
+    adapter_name: str, data_root: str, seed: int, config: dict[str, Any] | None = None
 ) -> DummyAdapter | XRFV2H5Adapter:
     if adapter_name == "dummy":
         return DummyAdapter(seed=seed)
     if adapter_name == "xrfv2":
-        return XRFV2H5Adapter(data_root)
+        data_cfg = (config or {}).get("data", {})
+        return XRFV2H5Adapter(
+            data_root,
+            participant_split=data_cfg.get("participant_split"),
+            load_base_modalities=data_cfg.get("load_base_modalities"),
+        )
     raise ValueError(f"Unsupported adapter: {adapter_name}")
 
 
@@ -375,7 +380,9 @@ def train_event_main(
     teacher_checkpoint = str(distill_cfg.get("teacher_checkpoint", "")).strip()
 
     profile_name = _resolve_profile_name(config=config, profile=profile)
-    adapter = _adapter_from_name(adapter_name=adapter_name, data_root=data_root, seed=seed)
+    adapter = _adapter_from_name(
+        adapter_name=adapter_name, data_root=data_root, seed=seed, config=config
+    )
     source_modality = _resolve_label_source_modality(config)
     norm_enabled, norm_clip = normalization_config(data_cfg)
     input_dims = _infer_input_dims(adapter=adapter, profile_name=profile_name, config=config)
@@ -632,7 +639,7 @@ def train_event_main(
 
     manifest = []
     adapter_modalities = sorted(list(adapter.modalities))
-    for split in ["train", "test"]:
+    for split in getattr(adapter, "available_splits", ["train", "test"]):
         for sample_id in adapter.split_ids(split):
             manifest.append(
                 {

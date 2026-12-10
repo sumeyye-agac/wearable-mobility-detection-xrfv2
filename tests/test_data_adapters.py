@@ -188,3 +188,58 @@ def test_xrfv2_label_source_modality_unknown_is_actionable(tmp_path: Path) -> No
 
     with pytest.raises(ValueError, match="source_modality"):
         adapter.get_segments(sample_id="0", split="train", source_modality="airpods")
+
+
+def _write_participant_xrfv2_dir(root: Path) -> None:
+    root.mkdir(parents=True, exist_ok=True)
+    n = 6
+    with h5py.File(root / "train_data.h5", "w") as f:
+        f.create_dataset("imu", data=np.random.randn(n, 12, 5, 6).astype(np.float32))
+        f.create_dataset("airpods", data=np.random.randn(n, 12, 9).astype(np.float32))
+        f.create_dataset("wifi", data=np.random.randn(n, 12, 3, 3, 30).astype(np.float32))
+    names = ["0_1_1.h5_0", "0_1_1.h5_1", "1_2_3.h5_0", "2_1_4.h5_0", "2_1_4.h5_1", "3_3_9.h5_0"]
+    label = {
+        "imu": {str(i): [[0.1, 0.5, 24]] for i in range(n)},
+        "imu_file_names": {str(i): name for i, name in enumerate(names)},
+    }
+    (root / "train_label.json").write_text(json.dumps(label), encoding="utf-8")
+    (root / "info.json").write_text(
+        json.dumps({"modality_list": ["imu", "wifi", "airpods"]}), encoding="utf-8"
+    )
+
+
+def test_xrfv2_participant_split_is_disjoint_and_needs_no_test_file(tmp_path: Path) -> None:
+    root = tmp_path / "xrfv2_participants"
+    _write_participant_xrfv2_dir(root)
+
+    adapter = XRFV2H5Adapter(
+        root,
+        participant_split={"val_participants": ["1"], "test_participants": ["2"]},
+        load_base_modalities=["imu", "airpods"],
+    )
+
+    assert adapter.available_splits == ["train", "val", "test"]
+    assert adapter.split_ids("train") == ["0", "1", "5"]
+    assert adapter.split_ids("val") == ["2"]
+    assert adapter.split_ids("test") == ["3", "4"]
+    assert "wifi" not in adapter.modalities
+
+    x, segments, meta = adapter.get_sample("3", "test")
+    assert meta["subject_id"] == "2"
+    assert x["imu_gl"].shape == (12, 6)
+    assert segments and int(segments[0]["label"]) == 24
+
+    with pytest.raises(IndexError):
+        adapter.get_sample("0", "test")
+
+
+def test_xrfv2_participant_split_rejects_bad_ids(tmp_path: Path) -> None:
+    root = tmp_path / "xrfv2_participants_bad"
+    _write_participant_xrfv2_dir(root)
+
+    with pytest.raises(ValueError, match="not found"):
+        XRFV2H5Adapter(root, participant_split={"test_participants": ["99"]})
+    with pytest.raises(ValueError, match="both val and test"):
+        XRFV2H5Adapter(
+            root, participant_split={"val_participants": ["1"], "test_participants": ["1"]}
+        )

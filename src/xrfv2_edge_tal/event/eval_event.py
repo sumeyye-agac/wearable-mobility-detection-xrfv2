@@ -34,12 +34,17 @@ def _set_seed(seed: int) -> None:
 
 
 def _adapter_from_name(
-    adapter_name: str, data_root: str, seed: int
+    adapter_name: str, data_root: str, seed: int, config: dict[str, Any] | None = None
 ) -> DummyAdapter | XRFV2H5Adapter:
     if adapter_name == "dummy":
         return DummyAdapter(seed=seed)
     if adapter_name == "xrfv2":
-        return XRFV2H5Adapter(data_root)
+        data_cfg = (config or {}).get("data", {})
+        return XRFV2H5Adapter(
+            data_root,
+            participant_split=data_cfg.get("participant_split"),
+            load_base_modalities=data_cfg.get("load_base_modalities"),
+        )
     raise ValueError(f"Unsupported adapter: {adapter_name}")
 
 
@@ -594,7 +599,9 @@ def eval_event_main(
     )
     model.load_state_dict(state)
 
-    adapter = _adapter_from_name(adapter_name=adapter_name, data_root=data_root, seed=seed)
+    adapter = _adapter_from_name(
+        adapter_name=adapter_name, data_root=data_root, seed=seed, config=config
+    )
     positive_ids = _resolve_positive_ids(
         config=config, adapter_name=adapter_name, data_root=data_root
     )
@@ -682,6 +689,7 @@ def eval_event_main(
         "event_mode": event_mode,
         "profile": primary,
         "profiles": selected_profiles,
+        "split": split,
         "event_metrics": profile_metrics[primary],
         "profile_metrics": profile_metrics,
         "labels": {

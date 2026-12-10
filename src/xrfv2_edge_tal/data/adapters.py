@@ -41,6 +41,7 @@ class DummyAdapter(RawAdapter):
         seed: int = 42,
         num_train: int = 24,
         num_test: int = 8,
+        num_val: int = 8,
         seq_len: int = 160,
         feat_dim: int = 6,
         num_classes: int = 5,
@@ -51,10 +52,11 @@ class DummyAdapter(RawAdapter):
         self._seq_len = seq_len
         self._feat_dim = feat_dim
         self._modalities = modalities or ["imu_phone", "imu_watch", "imu_earbuds", "imu_glasses"]
-        self._data: dict[str, dict[str, dict[str, Any]]] = {"train": {}, "test": {}}
+        self._data: dict[str, dict[str, dict[str, Any]]] = {"train": {}, "val": {}, "test": {}}
 
         self._build_split("train", num_train)
         self._build_split("test", num_test)
+        self._build_split("val", num_val)
 
     @property
     def modalities(self) -> list[str]:
@@ -118,10 +120,14 @@ class DummyAdapter(RawAdapter):
         _, segments, _ = self.get_sample(sample_id=sample_id, split=split)
         return segments
 
+    @property
+    def available_splits(self) -> list[str]:
+        return ["train", "val", "test"]
+
     @staticmethod
     def _require_split(split: str) -> None:
-        if split not in {"train", "test"}:
-            raise ValueError(f"split must be one of train/test, got: {split}")
+        if split not in {"train", "val", "test"}:
+            raise ValueError(f"split must be one of train/val/test, got: {split}")
 
 
 class XRFV2H5Adapter(RawAdapter):
@@ -133,24 +139,72 @@ class XRFV2H5Adapter(RawAdapter):
         "meta": ["info.json"],
     }
 
-    def __init__(self, data_root: str | Path) -> None:
+    def __init__(
+        self,
+        data_root: str | Path,
+        participant_split: dict[str, Any] | None = None,
+        load_base_modalities: list[str] | None = None,
+    ) -> None:
+        """Create the adapter.
+
+        `participant_split`: when set, train/val/test are all carved out of
+        `train_data.h5` by participant id (first field of `imu_file_names`,
+        e.g. `3_1_7.h5_12` -> participant `3`). Keys: `val_participants`,
+        `test_participants` (lists of ids); every other participant is train.
+        This is needed because the public Kaggle release ships no separate
+        test file, and its sliding windows overlap by 90%, so any
+        sample-level split would leak.
+
+        `load_base_modalities`: optional subset of base H5 datasets to read
+        (e.g. `["imu", "airpods"]`) to skip the large Wi-Fi tensor.
+        """
         self.data_root = Path(data_root)
+        self._participant_split = dict(participant_split) if participant_split else None
         self._validate_required_files()
 
         info_path = self.data_root / "info.json"
         self.info = self._load_json(info_path)
-        self._base_modalities = self._infer_modalities(self.info)
+        base = self._infer_modalities(self.info)
+        if load_base_modalities:
+            keep = [str(m) for m in load_base_modalities]
+            unknown = sorted(set(keep) - set(base))
+            if unknown:
+                raise ValueError(f"load_base_modalities has unknown entries: {unknown}")
+            base = [m for m in base if m in keep]
+        self._base_modalities = base
         self._modalities = self._expand_modalities(self._base_modalities)
 
-        self._labels_by_modality: dict[str, dict[str, dict[str, list[Segment]]]] = {
-            "train": self._load_label_file(self.data_root / "train_label.json"),
-            "test": self._load_label_file(self.data_root / "test_label.json"),
-        }
+        if self._participant_split is None:
+            self._labels_by_modality: dict[str, dict[str, dict[str, list[Segment]]]] = {
+                "train": self._load_label_file(self.data_root / "train_label.json"),
+                "test": self._load_label_file(self.data_root / "test_label.json"),
+            }
+            self._counts = {
+                "train": self._sample_count(self.data_root / "train_data.h5"),
+                "test": self._sample_count(self.data_root / "test_data.h5"),
+            }
+            self._split_index: dict[str, list[str]] = {
+                split: [str(i) for i in range(count)] for split, count in self._counts.items()
+            }
+            self._split_file = {"train": "train", "test": "test"}
+        else:
+            raw_label = self._load_json(self.data_root / "train_label.json")
+            train_labels = self._parse_label_payload(
+                raw_label, self.data_root / "train_label.json"
+            )
+            self._labels_by_modality = {s: train_labels for s in ("train", "val", "test")}
+            total = self._sample_count(self.data_root / "train_data.h5")
+            participants = self._participants_from_file_names(raw_label, total)
+            self._split_index = self._participant_split_index(
+                participants, self._participant_split
+            )
+            self._counts = {s: len(ids) for s, ids in self._split_index.items()}
+            self._split_file = {"train": "train", "val": "train", "test": "train"}
+            self.sample_participant = participants
 
-        self._counts = {
-            "train": self._sample_count(self.data_root / "train_data.h5"),
-            "test": self._sample_count(self.data_root / "test_data.h5"),
-        }
+    @property
+    def available_splits(self) -> list[str]:
+        return list(self._split_index.keys())
 
     @property
     def modalities(self) -> list[str]:
@@ -158,7 +212,50 @@ class XRFV2H5Adapter(RawAdapter):
 
     def split_ids(self, split: str) -> list[str]:
         self._require_split(split)
-        return [str(i) for i in range(self._counts[split])]
+        return list(self._split_index[split])
+
+    @staticmethod
+    def _participants_from_file_names(raw_label: Any, total: int) -> list[str]:
+        if not isinstance(raw_label, dict):
+            raise ValueError("participant_split needs a label JSON object with imu_file_names")
+        names = raw_label.get("imu_file_names")
+        if not isinstance(names, dict) or len(names) != total:
+            raise ValueError(
+                "participant_split needs `imu_file_names` with one entry per sample "
+                f"(found {0 if not isinstance(names, dict) else len(names)}, expected {total})"
+            )
+        out: list[str] = []
+        for idx in range(total):
+            name = str(names[str(idx)])
+            out.append(name.split("_", 1)[0])
+        return out
+
+    @staticmethod
+    def _participant_split_index(
+        participants: list[str], cfg: dict[str, Any]
+    ) -> dict[str, list[str]]:
+        val_p = {str(p) for p in cfg.get("val_participants", [])}
+        test_p = {str(p) for p in cfg.get("test_participants", [])}
+        if not test_p:
+            raise ValueError("participant_split.test_participants must not be empty")
+        overlap = val_p & test_p
+        if overlap:
+            raise ValueError(f"participants in both val and test: {sorted(overlap)}")
+        present = set(participants)
+        missing = sorted((val_p | test_p) - present)
+        if missing:
+            raise ValueError(f"participant ids not found in data: {missing}")
+        index: dict[str, list[str]] = {"train": [], "val": [], "test": []}
+        for idx, pid in enumerate(participants):
+            if pid in test_p:
+                index["test"].append(str(idx))
+            elif pid in val_p:
+                index["val"].append(str(idx))
+            else:
+                index["train"].append(str(idx))
+        if not index["train"]:
+            raise ValueError("participant_split leaves no training participants")
+        return index
 
     def get_sample(
         self, sample_id: str, split: str
@@ -169,10 +266,13 @@ class XRFV2H5Adapter(RawAdapter):
         except ValueError as exc:
             raise ValueError(f"sample_id must be an integer-like string, got: {sample_id}") from exc
 
-        if idx < 0 or idx >= self._counts[split]:
-            raise IndexError(f"sample_id out of range for split {split}: {sample_id}")
+        if self._participant_split is None:
+            if idx < 0 or idx >= self._counts[split]:
+                raise IndexError(f"sample_id out of range for split {split}: {sample_id}")
+        elif str(idx) not in self._split_members(split):
+            raise IndexError(f"sample_id {sample_id} is not in participant split {split}")
 
-        h5_path = self.data_root / f"{split}_data.h5"
+        h5_path = self.data_root / f"{self._split_file[split]}_data.h5"
         x: dict[str, np.ndarray] = {}
         with h5py.File(h5_path, "r") as h5f:
             for modality in self._base_modalities:
@@ -188,7 +288,9 @@ class XRFV2H5Adapter(RawAdapter):
                     x[modality] = self._normalize_time_feature(arr)
 
         segments = self.get_segments(sample_id=str(idx), split=split, source_modality="imu")
-        meta = {"sample_id": str(idx), "source": split}
+        meta: dict[str, Any] = {"sample_id": str(idx), "source": split}
+        if self._participant_split is not None:
+            meta["subject_id"] = self.sample_participant[idx]
         return x, [dict(s) for s in segments], meta
 
     def get_segments(
@@ -214,9 +316,18 @@ class XRFV2H5Adapter(RawAdapter):
             "Use labels.source_modality='imu' or 'merged_dedup'."
         )
 
+    def _split_members(self, split: str) -> set[str]:
+        cache = getattr(self, "_split_member_cache", None)
+        if cache is None:
+            cache = {s: set(ids) for s, ids in self._split_index.items()}
+            self._split_member_cache = cache
+        return cache[split]
+
     def _validate_required_files(self) -> None:
         missing: list[str] = []
-        for group in self.REQUIRED_FILES.values():
+        for key, group in self.REQUIRED_FILES.items():
+            if key == "test" and self._participant_split is not None:
+                continue
             for name in group:
                 if not (self.data_root / name).exists():
                     missing.append(name)
@@ -499,7 +610,7 @@ class XRFV2H5Adapter(RawAdapter):
             f"Modality '{modality}' not found in {h5f.filename}. Available datasets: {available}"
         )
 
-    @staticmethod
-    def _require_split(split: str) -> None:
-        if split not in {"train", "test"}:
-            raise ValueError(f"split must be one of train/test, got: {split}")
+    def _require_split(self, split: str) -> None:
+        if split not in self._split_index:
+            allowed = "/".join(self._split_index.keys())
+            raise ValueError(f"split must be one of {allowed}, got: {split}")

@@ -152,7 +152,9 @@ def calibrate_event_main(
     )
     model.load_state_dict(state)
 
-    adapter = _adapter_from_name(adapter_name=adapter_name, data_root=data_root, seed=seed)
+    adapter = _adapter_from_name(
+        adapter_name=adapter_name, data_root=data_root, seed=seed, config=config
+    )
     positive_ids = _resolve_positive_ids(
         config=config, adapter_name=adapter_name, data_root=data_root
     )
@@ -178,7 +180,9 @@ def calibrate_event_main(
     calibration_rows: list[dict[str, Any]] = []
     best_by_profile: OrderedDict[str, dict[str, Any]] = OrderedDict()
 
-    split = str(eval_cfg.get("split", "test"))
+    # Thresholds must be chosen on data that is not reported as the final test
+    # score; `calibration_split` (default: val) keeps the test split untouched.
+    split = str(eval_cfg.get("calibration_split", eval_cfg.get("split", "test")))
     sample_ids = adapter.split_ids(split)
     if max_eval_samples > 0:
         sample_ids = sample_ids[:max_eval_samples]
@@ -348,6 +352,8 @@ def calibrate_event_main(
         "task_variant": task_variant,
         "event_mode": event_mode,
         "calibration": {
+            "split": split,
+            "num_samples": len(sample_ids),
             "metric_mode": metric_mode,
             "fp_hour_budget": fp_hour_budget,
             "thresholds": thresholds,

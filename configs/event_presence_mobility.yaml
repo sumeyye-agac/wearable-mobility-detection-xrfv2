@@ -7,6 +7,14 @@ data:
     all_imu: ["airpods", "imu_gl", "imu_lh", "imu_rh", "imu_lp", "imu_rp"]
     wifi_all: ["wifi", "airpods", "imu_gl", "imu_lh", "imu_rh", "imu_lp", "imu_rp"]
   default_profile: earbuds_glasses
+  # The public Kaggle release has no separate test file and its 30 s windows
+  # overlap by 90%, so train/val/test are split by participant (first field of
+  # imu_file_names). Chosen once with numpy default_rng(42) over ids 0..15.
+  participant_split:
+    val_participants: ["3", "9", "10"]
+    test_participants: ["6", "11", "15"]
+  # Skip the Wi-Fi tensor on load; no product profile uses it.
+  load_base_modalities: ["imu", "airpods"]
   normalize_per_sample: true
   normalize_clip: 8.0
 
@@ -59,7 +67,10 @@ train:
 eval:
   event_mode: hierarchical
   split: test
-  frame_time_s: 0.02
+  calibration_split: val
+  # Each sample is a 30 s window resampled to 2048 frames (info.json:
+  # time_len=30, target_len=2048), so one frame is 30/2048 s.
+  frame_time_s: 0.0146484375
   onset_tolerance_s: 0.5
   max_eval_samples: 2048
   hierarchical:
