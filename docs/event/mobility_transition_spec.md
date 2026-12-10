@@ -25,24 +25,17 @@ This is intentionally simpler than strict trigger localization and better aligne
 - TinyTCN, hierarchical candidate generation from glasses IMU energy
 - Candidate scoring: max positive probability
 - Trigger timing: peak frame
-- Calibration: threshold + cooldown sweep by profile
+- Calibration: threshold + cooldown sweep by profile, on the val split
 
-## Latest reproducible operating point
+## Latest operating point
 
-Checkpoint:
+Shipped checkpoint setting: `tcn_layers=2`, trained on the train participants.
+Thresholds come from the val split (`runs/20261210_092759_c95c3e04`):
 
-- `runs/20260227_021605_0bc9e9f1/checkpoints/last.npz`
+- `earbuds_glasses`: threshold `0.825`, cooldown `0.0s`
+- `glasses_only`: threshold `0.83`, cooldown `0.0s`
 
-Calibration run:
-
-- `runs/20260227_030614_5a32e2cf`
-
-Best budgeted point (`FP/hour <= 10`):
-
-- threshold: `0.835`
-- cooldown: `0.0s`
-- `sample_presence` F1: `0.6117`
-- `sample_presence` FP/hour: `6.77`
+Test results at these thresholds are in `docs/event/results_latest.md`.
 
 ## Commands
 

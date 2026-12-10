@@ -21,10 +21,12 @@ Expected raw folder:
 data/raw/xrfv2_kaggle/
   train_data.h5
   train_label.json
-  test_data.h5
-  test_label.json
   info.json
 ```
+
+The Kaggle release has no separate test file. Train, val and test are split by
+participant inside `train_data.h5` (`data.participant_split` in the config).
+Never evaluate on data the model was trained on.
 
 Use:
 
@@ -34,7 +36,7 @@ Use:
 
 - train: `xrfv2-edge-tal event-train --config configs/event_presence_mobility.yaml --adapter xrfv2 --data-root data/raw/xrfv2_kaggle --profile glasses_only`
 - eval: `xrfv2-edge-tal event-eval --config configs/event_presence_mobility.yaml --adapter xrfv2 --data-root data/raw/xrfv2_kaggle --checkpoint runs/<run_id>/checkpoints/last.npz --profiles earbuds_glasses,glasses_only`
-- calibrate: `xrfv2-edge-tal event-calibrate --config configs/event_presence_mobility.yaml --adapter xrfv2 --data-root data/raw/xrfv2_kaggle --checkpoint runs/<run_id>/checkpoints/last.npz --profiles earbuds_glasses,glasses_only --metric-mode sample_presence --fp-hour-budget 10`
+- calibrate (on val, `eval.calibration_split`): `xrfv2-edge-tal event-calibrate --config configs/event_presence_mobility.yaml --adapter xrfv2 --data-root data/raw/xrfv2_kaggle --checkpoint runs/<run_id>/checkpoints/last.npz --profiles earbuds_glasses,glasses_only --metric-mode sample_presence --fp-hour-budget 10`
 
 ## Output artifacts
 

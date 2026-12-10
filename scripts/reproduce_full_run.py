@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Run a deterministic full train/eval/calibration pipeline and save a manifest."""
+"""Run the full pipeline and save a manifest.
+
+Order: train -> calibrate thresholds on the val split -> evaluate each profile
+once on the test split at its own val threshold -> model-only and end-to-end
+CPU benchmarks.
+"""
 
 from __future__ import annotations
 
@@ -46,8 +51,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--train-device", default="auto")
     parser.add_argument("--eval-device", default="auto")
     parser.add_argument("--fp-hour-budget", type=float, default=10.0)
-    parser.add_argument("--thresholds", default="0.70,0.75,0.80,0.835,0.85,0.90")
-    parser.add_argument("--cooldowns", default="0.00,0.50,2.00")
+    parser.add_argument(
+        "--thresholds",
+        default=",".join(f"{i / 200:.3f}" for i in range(10, 200)),
+        help="Threshold grid searched on the val split (default 0.050..0.995, step 0.005)",
+    )
+    parser.add_argument("--cooldowns", default="0.00")
     parser.add_argument(
         "--output",
         default="runs/repro_full_latest.json",
@@ -81,29 +90,6 @@ def main() -> None:
     train_run = extract_run_dir(train_out)
     checkpoint = f"{train_run}/checkpoints/last.npz"
 
-    eval_cmd = [
-        "xrfv2-edge-tal",
-        "event-eval",
-        "--config",
-        str(args.config),
-        "--adapter",
-        str(args.adapter),
-        "--data-root",
-        str(args.data_root),
-        "--checkpoint",
-        checkpoint,
-        "--profiles",
-        str(args.profiles),
-        "--seed",
-        str(int(args.seed)),
-        "--override",
-        "eval.max_eval_samples=0",
-        "--override",
-        f"runtime.device={args.eval_device}",
-    ]
-    eval_out = _exec(eval_cmd)
-    eval_run = extract_run_dir(eval_out)
-
     cal_cmd = [
         "xrfv2-edge-tal",
         "event-calibrate",
@@ -134,6 +120,41 @@ def main() -> None:
     ]
     cal_out = _exec(cal_cmd)
     cal_run = extract_run_dir(cal_out)
+    cal_metrics = json.loads(Path(cal_run, "metrics.json").read_text(encoding="utf-8"))
+    best = cal_metrics["calibration"]["best_by_profile"]
+
+    eval_cmds: dict[str, list[str]] = {}
+    eval_runs: dict[str, str] = {}
+    for profile_name in [p.strip() for p in str(args.profiles).split(",") if p.strip()]:
+        row = best[profile_name]["best_row"]
+        eval_cmd = [
+            "xrfv2-edge-tal",
+            "event-eval",
+            "--config",
+            str(args.config),
+            "--adapter",
+            str(args.adapter),
+            "--data-root",
+            str(args.data_root),
+            "--checkpoint",
+            checkpoint,
+            "--profile",
+            profile_name,
+            "--profiles",
+            profile_name,
+            "--seed",
+            str(int(args.seed)),
+            "--override",
+            "eval.max_eval_samples=0",
+            "--override",
+            f"eval.trigger.threshold={float(row['threshold'])}",
+            "--override",
+            f"eval.trigger.cooldown_s={float(row['cooldown_s'])}",
+            "--override",
+            f"runtime.device={args.eval_device}",
+        ]
+        eval_cmds[profile_name] = eval_cmd
+        eval_runs[profile_name] = extract_run_dir(_exec(eval_cmd))
 
     profile_list = [item.strip() for item in str(args.profiles).split(",") if item.strip()]
     bench_cmds: dict[str, list[str]] = {}
@@ -155,6 +176,25 @@ def main() -> None:
         bench_cmds[profile_name] = bench_cmd
         bench_runs[profile_name] = extract_run_dir(bench_out)
 
+    e2e_cmds: dict[str, list[str]] = {}
+    e2e_runs: dict[str, str] = {}
+    if args.adapter == "xrfv2":
+        for profile_name in profile_list:
+            e2e_cmd = [
+                "python",
+                "scripts/benchmark_end_to_end.py",
+                "--config",
+                str(args.config),
+                "--checkpoint",
+                checkpoint,
+                "--data-root",
+                str(args.data_root),
+                "--profile",
+                profile_name,
+            ]
+            e2e_cmds[profile_name] = e2e_cmd
+            e2e_runs[profile_name] = extract_run_dir(_exec(e2e_cmd))
+
     manifest = {
         "created_at_utc": datetime.utcnow().isoformat(timespec="seconds") + "Z",
         "git_commit": _git_head(),
@@ -166,22 +206,22 @@ def main() -> None:
         "profiles": profile_list,
         "commands": {
             "train": train_cmd,
-            "eval": eval_cmd,
             "calibrate": cal_cmd,
+            "eval": eval_cmds,
             "benchmark": bench_cmds,
+            "benchmark_end_to_end": e2e_cmds,
         },
         "runs": {
             "train": train_run,
-            "eval": eval_run,
             "calibrate": cal_run,
+            "eval": eval_runs,
             "benchmark": bench_runs,
+            "benchmark_end_to_end": e2e_runs,
         },
         "checkpoint": checkpoint,
         "artifacts": {
             "train_metrics": f"{train_run}/metrics.json",
-            "eval_metrics": f"{eval_run}/metrics.json",
-            "profile_metrics": f"{eval_run}/profile_metrics.json",
-            "profile_report": f"{eval_run}/profile_report.md",
+            "eval_metrics": {p: f"{r}/metrics.json" for p, r in eval_runs.items()},
             "calibration_metrics": f"{cal_run}/metrics.json",
             "calibration_grid": f"{cal_run}/calibration_grid.json",
             "calibration_report": f"{cal_run}/calibration_report.md",
@@ -202,7 +242,8 @@ def main() -> None:
 
     print(f"Repro manifest: {output_path}")
     print(f"Train run: {train_run}")
-    print(f"Eval run: {eval_run}")
+    for profile_name, run_dir in eval_runs.items():
+        print(f"Eval run ({profile_name}): {run_dir}")
     print(f"Calibration run: {cal_run}")
     for profile_name, run_dir in bench_runs.items():
         print(f"Benchmark run ({profile_name}): {run_dir}")

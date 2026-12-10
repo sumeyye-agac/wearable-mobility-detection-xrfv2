@@ -28,6 +28,10 @@ model:
   num_classes: 2
   hidden_dim: 24
   kernel_size: 5
+  # 1 = no temporal conv (frame-wise linear). 2 was chosen over 1 by val F1
+  # (earbuds_glasses, FP/hour <= 10): 0.425 vs 0.354. A 3-layer run did not
+  # finish within the compute limit.
+  tcn_layers: 2
 
 runtime:
   backend: torch
@@ -87,7 +91,8 @@ eval:
     trigger_time: peak
     score_normalization: none
   trigger:
-    threshold: 0.835
+    # val-calibrated threshold of the default profile (see deployment below)
+    threshold: 0.825
     smoothing_window: 5
     min_active_s: 0.30
     cooldown_s: 0.0
@@ -102,10 +107,12 @@ benchmark:
 deployment:
   metric_mode: sample_presence
   fp_hour_budget: 10
+  # Chosen on the val split for the tcn_layers=2 checkpoint
+  # (runs/20261210_092759_c95c3e04). Test was not used to choose them.
   operating_points:
     earbuds_glasses:
-      threshold: 0.835
+      threshold: 0.825
       cooldown_s: 0.0
     glasses_only:
-      threshold: 0.835
+      threshold: 0.83
       cooldown_s: 0.0
