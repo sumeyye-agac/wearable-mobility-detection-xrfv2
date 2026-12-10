@@ -189,15 +189,11 @@ class XRFV2H5Adapter(RawAdapter):
             self._split_file = {"train": "train", "test": "test"}
         else:
             raw_label = self._load_json(self.data_root / "train_label.json")
-            train_labels = self._parse_label_payload(
-                raw_label, self.data_root / "train_label.json"
-            )
+            train_labels = self._parse_label_payload(raw_label, self.data_root / "train_label.json")
             self._labels_by_modality = {s: train_labels for s in ("train", "val", "test")}
             total = self._sample_count(self.data_root / "train_data.h5")
             participants = self._participants_from_file_names(raw_label, total)
-            self._split_index = self._participant_split_index(
-                participants, self._participant_split
-            )
+            self._split_index = self._participant_split_index(participants, self._participant_split)
             self._counts = {s: len(ids) for s, ids in self._split_index.items()}
             self._split_file = {"train": "train", "val": "train", "test": "train"}
             self.sample_participant = participants
