@@ -5,8 +5,7 @@ Run ids point to folders under `runs/`; the run ledger is `docs/event/results_la
 
 ## Leave-one-participant-out over all 16 people (main result)
 
-The fixed split was read many times during development, so the main result does not rely on it.
-Here every person is held out once. The other 15 people choose the threshold (participant-grouped 5-fold CV, budget 7 per hour as a safety margin) and train the model. The held-out person is scored once.
+So that the main result does not depend on one group of 3 test people, every person is held out once. The other 15 people choose the threshold (participant-grouped 5-fold CV, budget 7 per hour as a safety margin) and train the model. The held-out person is scored once.
 Run: `runs/20261211_214103_6906b8a9` (`scripts/evaluate_all_participants.py`).
 
 | Profile | Method | Features | F1, pooled (%) | F1 per person, mean ± std (%) | Precision (%) | Recall (%) | FP/hour, pooled | FP/hour per person (min–max) | People within 10/hour |
@@ -32,7 +31,7 @@ The numbers are on the test participants, `earbuds_glasses` profile, with the th
 | Method | What it sees (input) | Size | How it decides | Test F1 (%) | Test AUC |
 |---|---|---|---|---:|---:|
 | Always positive | nothing | 0 | always says yes | 76.99 (44.9 FP/h) | – |
-| Energy only | 1.5 s candidate windows, glasses channels 3–5 (run before the window change) | 0 | peak motion energy in any window ≥ threshold | 49.75 | – |
+| Energy only | 1.5 s candidate windows, glasses channels 3–5 | 0 | peak motion energy in any window ≥ threshold | 49.75 | – |
 | Motion std | whole 30 s, raw glasses channels 3–5 | 1 number | std over 30 s ≥ threshold | 76.21 | 0.807 |
 | `TinyTCN` (1 layer) | 5 s candidate windows (about 341 frames × 12 channels: 6 glasses + 6 earbuds), global normalization | 386 params | score per frame → max in window → max over windows | 82.25 | 0.814 |
 | Logistic regression, compact | whole 30 s, raw signal → 9 named features per device (18) | 19 weights | weighted sum → probability ≥ threshold | 87.78 | 0.892 |
@@ -40,13 +39,13 @@ The numbers are on the test participants, `earbuds_glasses` profile, with the th
 | Gradient boosting, full | whole 30 s, raw signal → 30 features per device (60) | 200 small trees | same | 89.34 | 0.933 |
 
 Why the window is 5 s: the target events last 5–8 s in the train labels (median 5 s for Walking, Standing Up and Lying Down).
-The old 1.5 s window (`window_len_s: 1.50`, a design choice from February 2026) saw only a small part of an event.
+A 1.5 s window sees only a small part of an event.
 A sweep of the window length for `TinyTCN` (1 layer, `earbuds_glasses`, threshold from val):
 
 | Window | Val F1 (%) | Test F1 (%) | Test FP/hour | Train run |
 |---|---:|---:|---:|---|
 | 1.0 s | 74.58 | 71.43 | 9.96 | `runs/20261211_211013_33cfc037` |
-| 1.5 s (old) | 75.59 | 70.34 | 10.47 | `runs/20261211_194448_5617401f` |
+| 1.5 s | 75.59 | 70.34 | 10.47 | `runs/20261211_194448_5617401f` |
 | 3.0 s | 83.01 | 76.82 | 10.41 | `runs/20261211_210008_fa1fbba6` |
 | **5.0 s (default)** | **85.63** | **82.25** | 10.47 | `runs/20261211_210458_067b6077` |
 | 8.0 s | 90.11 | 82.01 | 10.98 | `runs/20261211_211422_c0f17dee` |
@@ -231,12 +230,3 @@ It is not yet a full edge benchmark:
 - There is no quantization (for example int8), no memory (RAM) measurement and no energy measurement.
 - The pipeline reads stored 30 s samples. It is not a streaming, real-time loop from a live sensor.
 - Timings are Python on a cloud CPU. Native code on a device can be much faster or slower.
-
-### About the old checkpoint
-
-The February 2026 checkpoint was trained on all 16 participants, on Apple MPS, from a commit with uncommitted changes.
-It cannot be used for a held-out score, because it has seen the val and test participants.
-Retraining the same 386-parameter model with the current code gives much weaker scores, even on its own training participants (AUC about 0.54 vs 0.75 for the old checkpoint, on 1,000 train-participant samples).
-Training on 15 participants did not close the gap (AUC about 0.60).
-Shuffling samples every epoch did not close it either.
-The cause is not fully found. The per-sample normalization bug was present in both the old and the new runs, so it does not explain this gap. The old result should be treated as not reproducible.

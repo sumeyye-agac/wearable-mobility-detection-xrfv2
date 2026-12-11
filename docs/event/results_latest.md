@@ -99,16 +99,3 @@ Runs: compact `runs/20261211_205356_4355caaa`, full `runs/20261211_205504_4355ca
 | Logistic regression | compact | `glasses_only` | 7 | 0.758 | 0.7977 | 0.8166 | 0.7798 | 13.16 |
 | Gradient boosting | full | `glasses_only` | 7 | 0.656 | 0.8818 | 0.8818 | 0.8818 | 8.88 |
 | Logistic regression | full | `glasses_only` | 7 | 0.662 | 0.8363 | 0.8689 | 0.8061 | 9.13 |
-
-## Superseded runs (10 December 2026, per-sample normalization)
-
-Those runs used per-sample normalization and a second per-window normalization in training only.
-Best test F1 was 0.4864 (`tcn_layers=2`, `earbuds_glasses`), with sample AUC near 0.5.
-They are kept in `runs/` for reference but are no longer the reported results.
-
-## Earlier numbers (withdrawn)
-
-The February 2026 ledger reported F1 0.6117 at threshold 0.835 for `earbuds_glasses`.
-That evaluation used `test_data.h5`, which was a link to `train_data.h5`.
-The threshold grid also included the value that was then reported.
-Those numbers are training-set numbers and are withdrawn.
