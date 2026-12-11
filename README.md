@@ -71,18 +71,6 @@ Positive labels are `Walking`, `Standing Up` and `Lying Down`.
 A sample is positive if one of them happens in it. About 63 % of samples are positive, so "always yes" gets 77 % F1 but 45 false alarms per hour.
 Sensor and channel order were checked against the official XRF V2 loader and the data ([docs/dataset_xrfv2.md](docs/dataset_xrfv2.md)).
 
-## What changed in December 2026
-
-An earlier version of this repo reported 61 % F1 for `TinyTCN`. That number was wrong:
-
-- `test_data.h5` was a link to `train_data.h5`, so the "test" score was a training score. The Kaggle release has no separate test file.
-- The code used 0.02 s per frame; the real value is 30/2048 s. False alarms per hour looked 1.37 times too low.
-- Training normalized each window again, but evaluation did not.
-- Each sample was normalized by its own statistics, which erased the motion level.
-- The candidate window (1.5 s) was much shorter than the events (5–8 s).
-
-All of these are fixed. The commit history shows each step.
-
 ## Limits
 
 - 16 people in 3 rooms of one lab; daily life will be harder.
