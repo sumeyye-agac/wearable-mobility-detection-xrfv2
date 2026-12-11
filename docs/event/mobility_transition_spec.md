@@ -37,6 +37,7 @@ Thresholds come from the val split (`runs/20261211_195238_9e073ccb`):
 
 Test results at these thresholds are in `docs/event/results_latest.md`.
 A one-feature motion-std baseline is still better on test (F1 0.762 vs 0.703).
+Feature models over the whole sample reach test F1 0.87–0.89, but break the FP/hour budget on test.
 
 ## Commands
 

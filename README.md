@@ -13,7 +13,7 @@ This repo contains an end-to-end benchmark for wearable event detection on [XRF 
 - Splits the data by participant into train, val and test
 - Trains and evaluates lightweight models on profile-restricted sensors
 - Chooses the operating point on val under a false-positive budget (`FP/hour`), then reports test once
-- Compares the model with two model-free baselines
+- Compares the model with model-free baselines and with feature-based models over the whole 30 s sample
 - Produces machine-readable artifacts for every run
 
 ## Correction Notice (December 2026)
@@ -36,6 +36,8 @@ Two preprocessing bugs were also found and fixed:
 
 Now the pipeline uses one global mean and std per channel, computed on the train split and saved in the checkpoint.
 This raised the test F1 of the default model from 37.7 % to 70.3 %.
+
+Finally, models that look at the whole 30 s sample through hand-made features reached test F1 of about 87–89 %.
 
 ## Task Definition
 
@@ -148,6 +150,29 @@ How to read this:
 - 62.6 % of test samples are positive. So F1 is high for a detector that always says "yes". It only fails the FP/hour budget.
 - The candidate stage still removes no sample: every sample has at least one candidate.
 
+### Feature models over the whole sample (test, `sample_presence`)
+
+The task asks one question per 30 s sample. So these models look at the whole sample at once.
+`src/xrfv2_edge_tal/event/features.py` computes 15 features per 3-axis group, from the raw signal:
+magnitude stats, per-axis mean and std, posture shift (start vs end of the sample), gait-band power (0.5–3 Hz) and dominant frequency.
+That gives 60 features for `earbuds_glasses` and 30 for `glasses_only`.
+Thresholds were chosen on val under `FP/hour <= 10`, and test was read once.
+
+| Model | Profile | F1 (%) | Precision (%) | Recall (%) | FP/hour | AUC |
+|---|---|---:|---:|---:|---:|---:|
+| Motion std (1 feature) | glasses gyro | 76.21 | 84.40 | 69.47 | 9.64 | 0.807 |
+| Logistic regression | `earbuds_glasses` | 87.42 | 84.63 | 90.39 | 12.33 | 0.901 |
+| Gradient boosting | `earbuds_glasses` | **89.34** | 83.10 | 96.60 | 14.75 | **0.933** |
+| Logistic regression | `glasses_only` | 87.38 | 83.07 | 92.18 | 14.11 | 0.885 |
+| Gradient boosting | `glasses_only` | 89.13 | 86.42 | 92.01 | 10.86 | 0.920 |
+
+Run: `runs/20261211_203447_4355caaa` (`scripts/run_feature_models.py`, needs `pip install -e ".[features]"`).
+
+These models beat every `TinyTCN` version by a wide margin.
+But all their val thresholds break the FP/hour budget on test (10.9 to 14.8 per hour).
+A threshold tuned on 3 val participants does not hold for 3 new ones.
+A safer calibration is the next open problem.
+
 ### Threshold-free check (sample-level ROC AUC)
 
 `scripts/sample_auc.py` scores every sample by its max candidate score and reports AUC.
@@ -246,7 +271,7 @@ xrfv2-edge-tal event-eval \
 
 ## Limits
 
-- A one-feature baseline (raw motion std) beats every model here.
+- A one-feature baseline (raw motion std) beats every `TinyTCN` model. Feature models beat it, but they break the FP/hour budget on test.
 - One training seed per model. Differences of a few F1 points may be noise.
 - Only 3 participants are in test, so the numbers depend on who they are. Leave-one-participant-out would be stronger.
 - The glasses IMU is assumed to be receiver index 0 of the `imu` tensor, and its gyro to be channels 3–5, as in earlier versions. This mapping is not checked against the dataset paper.

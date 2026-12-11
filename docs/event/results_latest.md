@@ -46,6 +46,15 @@ Training loss per epoch:
 
 Motion-std baseline on test: F1 0.7619, precision 0.8447, recall 0.6939, FP/hour 9.58.
 
+## Feature models (run `runs/20261211_203447_4355caaa`)
+
+| Model | Profile | Val threshold | Test F1 | Precision | Recall | FP/hour | Test AUC |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Logistic regression | `earbuds_glasses` | 0.371 | 0.8742 | 0.8463 | 0.9039 | 12.33 | 0.901 |
+| Gradient boosting | `earbuds_glasses` | 0.334 | 0.8934 | 0.8310 | 0.9660 | 14.75 | 0.933 |
+| Logistic regression | `glasses_only` | 0.439 | 0.8738 | 0.8307 | 0.9218 | 14.11 | 0.885 |
+| Gradient boosting | `glasses_only` | 0.510 | 0.8913 | 0.8642 | 0.9201 | 10.86 | 0.920 |
+
 ## Superseded runs (10 December 2026, per-sample normalization)
 
 Those runs used per-sample normalization and a second per-window normalization in training only.
