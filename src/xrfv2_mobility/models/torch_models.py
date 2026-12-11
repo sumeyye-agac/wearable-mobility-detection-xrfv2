@@ -147,9 +147,6 @@ class TorchBaseFrameModel:
         target: np.ndarray,
         lr: float,
         modality_dropout_p: float = 0.0,
-        teacher_probs: np.ndarray | None = None,
-        distill_weight: float = 0.0,
-        temperature: float = 2.0,
         focal_gamma: float = 0.0,
         background_label: int = 0,
         background_weight: float = 1.0,
@@ -200,19 +197,6 @@ class TorchBaseFrameModel:
         ce_loss = torch.sum(ce_per * weights) / torch.clamp(torch.sum(weights), min=1e-9)
 
         loss = ce_loss
-        w = float(np.clip(distill_weight, 0.0, 1.0))
-        if teacher_probs is not None and teacher_probs.shape == tuple(logits.shape) and w > 0.0:
-            t_probs = torch.as_tensor(teacher_probs, device=self.device, dtype=torch.float32)
-            t_probs = torch.clamp(t_probs, min=1e-12)
-            t_probs = t_probs / torch.sum(t_probs, dim=1, keepdim=True)
-
-            student_temp = torch.softmax(logits / max(temperature, 1e-6), dim=1)
-            log_student = torch.log(torch.clamp(student_temp, min=1e-12))
-            log_teacher = torch.log(torch.clamp(t_probs, min=1e-12))
-            kd_loss = torch.mean(
-                torch.sum(t_probs * (log_teacher - log_student), dim=1) * (temperature**2)
-            )
-            loss = (1.0 - w) * ce_loss + w * kd_loss
 
         for p in self._parameters():
             if p.grad is not None:

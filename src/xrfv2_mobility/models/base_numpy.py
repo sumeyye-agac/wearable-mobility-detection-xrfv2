@@ -101,9 +101,6 @@ class BaseNumpyFrameModel:
         target: np.ndarray,
         lr: float,
         modality_dropout_p: float = 0.0,
-        teacher_probs: np.ndarray | None = None,
-        distill_weight: float = 0.0,
-        temperature: float = 2.0,
         focal_gamma: float = 0.0,
         background_label: int = 0,
         background_weight: float = 1.0,
@@ -134,7 +131,6 @@ class BaseNumpyFrameModel:
                 raise ValueError("target cannot be empty")
             t = t[:1]
 
-        n = max(len(t), 1)
         ce = -np.log(np.maximum(probs[np.arange(len(t)), t], 1e-12))
 
         weights = np.ones((len(t),), dtype=np.float32)
@@ -159,22 +155,6 @@ class BaseNumpyFrameModel:
         grad_ce /= max(np.sum(weights), 1e-9)
 
         grad = grad_ce
-        kd_loss = 0.0
-        w = float(np.clip(distill_weight, 0.0, 1.0))
-        if teacher_probs is not None and teacher_probs.shape == probs.shape and w > 0.0:
-            t_probs = np.asarray(teacher_probs, dtype=np.float32)
-            t_probs = np.maximum(t_probs, 1e-12)
-            t_probs = t_probs / np.sum(t_probs, axis=1, keepdims=True)
-
-            student_temp = softmax(logits / max(temperature, 1e-6))
-            log_student = np.log(np.maximum(student_temp, 1e-12))
-            log_teacher = np.log(np.maximum(t_probs, 1e-12))
-            kd_loss = float(
-                np.mean(np.sum(t_probs * (log_teacher - log_student), axis=1)) * (temperature**2)
-            )
-
-            grad_kd = (student_temp - t_probs) / n
-            grad = (1.0 - w) * grad_ce + w * grad_kd
 
         grad_w = fused.T @ grad
         grad_b = np.sum(grad, axis=0)
@@ -182,7 +162,7 @@ class BaseNumpyFrameModel:
         self.cls_w -= lr * grad_w.astype(np.float32)
         self.cls_b -= lr * grad_b.astype(np.float32)
 
-        return float((1.0 - w) * loss + w * kd_loss)
+        return float(loss)
 
     def state_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {

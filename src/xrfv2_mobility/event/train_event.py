@@ -11,7 +11,7 @@ from typing import Any
 import numpy as np
 
 from xrfv2_mobility.artifacts import create_run_dir, write_metrics
-from xrfv2_mobility.checkpoint import load_checkpoint, save_checkpoint
+from xrfv2_mobility.checkpoint import save_checkpoint
 from xrfv2_mobility.data.adapters import DummyAdapter, XRFV2H5Adapter
 from xrfv2_mobility.data.prepare import compute_dataset_fingerprint
 from xrfv2_mobility.event.candidates import default_candidate_config
@@ -77,17 +77,6 @@ def _select_modalities_for_profile(
     raw_keys = resolve_modalities_to_raw_keys(
         available_modalities=x.keys(),
         requested_modalities=[str(item) for item in requested],
-    )
-    return {key: x[key] for key in raw_keys if key in x}
-
-
-def _select_modalities_by_names(
-    x: dict[str, np.ndarray],
-    requested_modalities: list[str],
-) -> dict[str, np.ndarray]:
-    raw_keys = resolve_modalities_to_raw_keys(
-        available_modalities=x.keys(),
-        requested_modalities=[str(item) for item in requested_modalities],
     )
     return {key: x[key] for key in raw_keys if key in x}
 
@@ -259,23 +248,6 @@ def _infer_input_dims(
     return {key: int(arr.shape[1]) for key, arr in selected.items()}
 
 
-def _load_model_from_checkpoint(checkpoint: str, seed: int):
-    state, metadata = load_checkpoint(checkpoint)
-    model = build_model(
-        name=str(metadata["model_name"]),
-        input_dims=dict(metadata["input_dims"]),
-        num_classes=int(metadata["num_classes"]),
-        hidden_dim=int(metadata["hidden_dim"]),
-        seed=seed,
-        backend=str(metadata.get("backend", "torch")),
-        device=str(metadata.get("device", "auto")),
-        kernel_size=int(state.get("kernel_size", 5)),
-        tcn_layers=int(state.get("tcn_layers", metadata.get("tcn_layers", 1))),
-    )
-    model.load_state_dict(state)
-    return model, metadata
-
-
 def _mine_hard_negative_windows(
     *,
     model: Any,
@@ -377,11 +349,6 @@ def train_event_main(
     background_weight = float(loss_cfg.get("background_weight", 1.0))
     class_balance = bool(loss_cfg.get("class_balance", train_cfg.get("class_balance", False)))
     hard_negative_cfg = _resolve_hard_negative_cfg(config)
-    distill_cfg = train_cfg.get("distillation", {})
-    distill_enabled = bool(distill_cfg.get("enabled", False))
-    distill_weight = float(distill_cfg.get("weight", 0.3))
-    distill_temperature = float(distill_cfg.get("temperature", 2.0))
-    teacher_checkpoint = str(distill_cfg.get("teacher_checkpoint", "")).strip()
 
     profile_name = _resolve_profile_name(config=config, profile=profile)
     adapter = _adapter_from_name(
@@ -410,18 +377,6 @@ def train_event_main(
         kernel_size=int(model_cfg.get("kernel_size", 5)),
         tcn_layers=int(model_cfg.get("tcn_layers", 1)),
     )
-    teacher_model = None
-    teacher_modalities: list[str] = []
-    if distill_enabled and teacher_checkpoint:
-        teacher_model, teacher_meta = _load_model_from_checkpoint(teacher_checkpoint, seed=seed)
-        teacher_modalities = [str(x) for x in teacher_meta.get("selected_modalities", [])]
-        if not teacher_modalities:
-            teacher_profile = str(distill_cfg.get("teacher_profile", ""))
-            if teacher_profile and teacher_profile in config.get("data", {}).get("profiles", {}):
-                teacher_modalities = [str(x) for x in config["data"]["profiles"][teacher_profile]]
-            else:
-                teacher_modalities = [str(x) for x in config["data"]["profiles"][profile_name]]
-
     run_dir = create_run_dir(
         base_dir=runs_dir, config_dict=config, command_str="xrfv2-mobility event-train"
     )
@@ -478,24 +433,11 @@ def train_event_main(
                     seq_len=seq_len,
                     positive_label_ids=positive_ids,
                 )
-                teacher_probs = None
-                if teacher_model is not None and teacher_modalities:
-                    x_teacher = _select_modalities_by_names(x, teacher_modalities)
-                    if x_teacher:
-                        x_teacher = normalize_modalities(
-                            x_teacher,
-                            enabled=norm_enabled,
-                            clip=norm_clip,
-                        )
-                        teacher_probs = teacher_model.predict_proba(x_teacher)
                 loss = model.train_step(
                     x_dict=x_sel,
                     target=target,
                     lr=lr,
                     modality_dropout_p=modality_dropout_p,
-                    teacher_probs=teacher_probs,
-                    distill_weight=distill_weight if teacher_probs is not None else 0.0,
-                    temperature=distill_temperature,
                     focal_gamma=focal_gamma,
                     background_label=background_label,
                     background_weight=background_weight,
@@ -546,21 +488,6 @@ def train_event_main(
                     target = np.asarray([label], dtype=np.int64)
                     window_pooling = "max"
 
-                teacher_probs = None
-                if teacher_model is not None and teacher_modalities:
-                    x_teacher_full = _select_modalities_by_names(x, teacher_modalities)
-                    if x_teacher_full:
-                        x_teacher_window = {
-                            key: _slice_or_pad_window(
-                                np.asarray(arr, dtype=np.float32),
-                                start=int(window["start_frame"]),
-                                end=int(window["end_frame"]),
-                                target_len=win_len,
-                            )
-                            for key, arr in x_teacher_full.items()
-                        }
-                        teacher_probs = teacher_model.predict_proba(x_teacher_window)
-
                 repeat = max(1, int(round(float(window.get("weight", 1.0)))))
                 if label == 1:
                     repeat *= max(1, int(hierarchical_cfg.get("positive_repeat", 1)))
@@ -573,9 +500,6 @@ def train_event_main(
                         target=target,
                         lr=lr,
                         modality_dropout_p=modality_dropout_p,
-                        teacher_probs=teacher_probs,
-                        distill_weight=distill_weight if teacher_probs is not None else 0.0,
-                        temperature=distill_temperature,
                         focal_gamma=focal_gamma,
                         background_label=background_label,
                         background_weight=background_weight,
@@ -706,13 +630,6 @@ def train_event_main(
         "labels": {
             "source_modality": source_modality,
             "positive_label_ids": sorted(int(x) for x in positive_ids),
-        },
-        "distillation": {
-            "enabled": bool(teacher_model is not None and distill_enabled),
-            "teacher_checkpoint": teacher_checkpoint,
-            "teacher_modalities": teacher_modalities,
-            "weight": distill_weight,
-            "temperature": distill_temperature,
         },
         "normalization": {
             "enabled": norm_enabled,
