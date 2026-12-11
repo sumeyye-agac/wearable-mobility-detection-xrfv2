@@ -41,12 +41,12 @@ Feature models over the whole sample are better (test F1 about 0.89 with leave-o
 ## Commands
 
 ```bash
-xrfv2-edge-tal event-train \
+xrfv2-mobility event-train \
   --config configs/event_presence_mobility.yaml \
   --adapter xrfv2 --data-root data/raw/xrfv2_kaggle \
   --profile glasses_only
 
-xrfv2-edge-tal event-calibrate \
+xrfv2-mobility event-calibrate \
   --config configs/event_presence_mobility.yaml \
   --adapter xrfv2 --data-root data/raw/xrfv2_kaggle \
   --checkpoint runs/<train_run>/checkpoints/last.npz \

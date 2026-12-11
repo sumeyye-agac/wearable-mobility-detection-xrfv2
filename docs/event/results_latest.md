@@ -9,6 +9,11 @@
 - normalization: global (train-split mean/std per channel, saved in the checkpoint)
 - thresholds: chosen on val, then test is read once
 
+## Main result: leave-one-participant-out over 16 people
+
+Run `runs/20261211_214103_6906b8a9` (`scripts/evaluate_all_participants.py`). Table in `docs/results.md`.
+Best: gradient boosting, full features, `earbuds_glasses`: pooled F1 0.898, per person 0.899 ± 0.030, FP/hour 6.6, 14/16 people within 10/hour.
+
 ## Runs (11 December 2026, global normalization)
 
 | Step | `tcn_layers=1` | `tcn_layers=2` |

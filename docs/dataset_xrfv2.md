@@ -64,3 +64,28 @@ so `eval.frame_time_s` is 30/2048 s.
 ## Redistribution Policy
 
 Never commit raw data or generated runs. `.gitignore` excludes `data/`, `runs/`, checkpoints, ONNX, and large artifacts.
+
+## Sensors and channels (checked)
+
+In the Kaggle `train_data.h5`, `imu` has shape `[N, 2048, 5, 6]`.
+The receiver order, from the official loader (`aiotgroup/XRFV2`, `dataset/wwadl_muti_all.py`), is:
+
+| Index | Position | Key in this repo |
+|---|---|---|
+| 0 | glasses | `imu_gl` |
+| 1 | left wrist | `imu_lh` |
+| 2 | right wrist | `imu_rh` |
+| 3 | left pocket phone | `imu_lp` |
+| 4 | right pocket phone | `imu_rp` |
+
+Note: the current XRF V2 README shows another order (glasses at index 4). That table is for the newer video-aligned release files, not for this Kaggle file.
+
+Check on the data (400 random samples):
+
+- Channels 0–2 have a mean magnitude of about 1.0 (accelerometer in g, gravity included). Channels 3–5 have a mean magnitude of 17–55 (gyroscope in deg/s).
+- While typing, writing or using a mouse, receivers 1 and 2 move the most (wrists). With a mouse, receiver 2 moves most (right hand).
+- Receivers 3 and 4 hardly move at a desk but move a lot while walking (pockets).
+- Receiver 0 moves a little at a desk and a lot while lying down or walking (head).
+
+`airpods` has 9 channels: gravitational acceleration (0–2), user acceleration (3–5) and rotation rate (6–8).
+The adapter keeps channels 3–8, so the AirPods accelerometer here has gravity removed.
