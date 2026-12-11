@@ -29,13 +29,14 @@ This is intentionally simpler than strict trigger localization and better aligne
 
 ## Latest operating point
 
-Shipped checkpoint setting: `tcn_layers=2`, trained on the train participants.
-Thresholds come from the val split (`runs/20261210_092759_c95c3e04`):
+Shipped setting: `tcn_layers=1`, global normalization, trained on the train participants.
+Thresholds come from the val split (`runs/20261211_195238_9e073ccb`):
 
-- `earbuds_glasses`: threshold `0.825`, cooldown `0.0s`
-- `glasses_only`: threshold `0.83`, cooldown `0.0s`
+- `earbuds_glasses`: threshold `0.68`, cooldown `0.0s`
+- `glasses_only`: threshold `0.72`, cooldown `0.0s`
 
 Test results at these thresholds are in `docs/event/results_latest.md`.
+A one-feature motion-std baseline is still better on test (F1 0.762 vs 0.703).
 
 ## Commands
 

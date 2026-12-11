@@ -16,6 +16,10 @@ data:
   # Skip the Wi-Fi tensor on load; no product profile uses it.
   load_base_modalities: ["imu", "airpods"]
   normalize_per_sample: true
+  # global: one mean/std per channel from the train split (saved in the
+  # checkpoint). per_sample scales each 30 s sample by its own stats, which
+  # erases the motion level that separates moving from still samples.
+  normalization: global
   normalize_clip: 8.0
 
 labels:
@@ -28,10 +32,10 @@ model:
   num_classes: 2
   hidden_dim: 24
   kernel_size: 5
-  # 1 = no temporal conv (frame-wise linear). 2 was chosen over 1 by val F1
-  # (earbuds_glasses, FP/hour <= 10): 0.425 vs 0.354. A 3-layer run did not
-  # finish within the compute limit.
-  tcn_layers: 2
+  # 1 = no temporal conv (frame-wise linear). With global normalization,
+  # 1 was chosen over 2 by val F1 (earbuds_glasses, FP/hour <= 10):
+  # 0.756 vs 0.700.
+  tcn_layers: 1
 
 runtime:
   backend: torch
@@ -92,7 +96,7 @@ eval:
     score_normalization: none
   trigger:
     # val-calibrated threshold of the default profile (see deployment below)
-    threshold: 0.825
+    threshold: 0.68
     smoothing_window: 5
     min_active_s: 0.30
     cooldown_s: 0.0
@@ -107,12 +111,12 @@ benchmark:
 deployment:
   metric_mode: sample_presence
   fp_hour_budget: 10
-  # Chosen on the val split for the tcn_layers=2 checkpoint
-  # (runs/20261210_092759_c95c3e04). Test was not used to choose them.
+  # Chosen on the val split for the tcn_layers=1, global-normalization
+  # checkpoint (runs/20261211_195238_9e073ccb). Test was not used.
   operating_points:
     earbuds_glasses:
-      threshold: 0.825
+      threshold: 0.68
       cooldown_s: 0.0
     glasses_only:
-      threshold: 0.83
+      threshold: 0.72
       cooldown_s: 0.0

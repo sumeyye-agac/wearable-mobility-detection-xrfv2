@@ -6,43 +6,51 @@
 - labels: `[24, 26, 27]` (Walking, Standing Up, Lying Down)
 - target: `sample_presence` F1 under `FP/hour <= 10`
 - split: by participant (val `3, 9, 10`, test `6, 11, 15`, all others train)
+- normalization: global (train-split mean/std per channel, saved in the checkpoint)
 - thresholds: chosen on val, then test is read once
 
-## Runs (December 2026)
+## Runs (11 December 2026, global normalization)
 
 | Step | `tcn_layers=1` | `tcn_layers=2` |
 |---|---|---|
-| train | `runs/20261210_082448_350e08f3` | `runs/20261210_082946_21f62486` |
-| calibrate (val) | `runs/20261210_084501_c95c3e04` | `runs/20261210_092759_c95c3e04` |
-| eval `earbuds_glasses` (test) | `runs/20261210_104810_11071ff9` | `runs/20261210_094335_36b5929c` |
-| eval `glasses_only` (test) | `runs/20261210_105402_36101370` | `runs/20261210_095314_071d9e6e` |
+| train | `runs/20261211_194448_5617401f` | `runs/20261211_194854_d27734be` |
+| calibrate (val) | `runs/20261211_195238_9e073ccb` | `runs/20261211_200533_9e073ccb` |
+| eval `earbuds_glasses` (test) | `runs/20261211_195543_35b5e168` | `runs/20261211_200545_7fc7630d` |
+| eval `glasses_only` (test) | `runs/20261211_195616_cd3d8614` | `runs/20261211_200554_8d8aa38c` |
 
-Baselines: `runs/20261210_082738_467a7be9`.
-Benchmarks (`tcn_layers=2`): `runs/20261210_104301_1f9a5ab4`, `runs/20261210_104305_1f9a5ab4` (model only), `runs/20261210_104304_1f9a5ab4`, `runs/20261210_104307_1f9a5ab4` (end to end).
+Baselines: `runs/20261211_195653_255fbafe`.
+Benchmarks (`tcn_layers=1`): `runs/20261211_200651_4355caaa`, `runs/20261211_200655_4355caaa` (model only), `runs/20261211_200653_4355caaa`, `runs/20261211_200657_4355caaa` (end to end).
 
-Training facts (train split, 5,925 samples, 3 epochs, CPU):
+Training loss per epoch:
 
-- `tcn_layers=1`: 259,548 steps, about 5 minutes
-- `tcn_layers=2`: about 31 minutes
-- `tcn_layers=3`: stopped by the 2-hour compute limit, no checkpoint
+- `tcn_layers=1`: 0.1449, 0.1386, 0.1360
+- `tcn_layers=2`: 0.1374, 0.1289, 0.1215
 
 ## Val operating points (`FP/hour <= 10`)
 
 | `tcn_layers` | Profile | Threshold | F1 | Precision | Recall | FP/hour |
 |---|---|---:|---:|---:|---:|---:|
-| 1 | `earbuds_glasses` | 0.765 | 0.3544 | 0.6535 | 0.2431 | 9.63 |
-| 1 | `glasses_only` | 0.795 | 0.4260 | 0.7187 | 0.3028 | 8.86 |
-| 2 | `earbuds_glasses` | 0.825 | 0.4248 | 0.7166 | 0.3019 | 8.92 |
-| 2 | `glasses_only` | 0.83 | 0.3081 | 0.6118 | 0.2059 | 9.76 |
+| 1 | `earbuds_glasses` | 0.68 | 0.7559 | 0.8482 | 0.6817 | 9.12 |
+| 1 | `glasses_only` | 0.72 | 0.7339 | 0.8446 | 0.6488 | 8.92 |
+| 2 | `earbuds_glasses` | 0.74 | 0.7001 | 0.8234 | 0.6090 | 9.76 |
+| 2 | `glasses_only` | 0.795 | 0.8028 | 0.8590 | 0.7535 | 9.25 |
 
 ## Test at the val thresholds
 
 | `tcn_layers` | Profile | F1 | Precision | Recall | FP/hour | TP / FP / FN |
 |---|---|---:|---:|---:|---:|---|
-| 1 | `earbuds_glasses` | 0.3768 | 0.6659 | 0.2628 | 9.90 | 309 / 155 / 867 |
-| 1 | `glasses_only` | 0.4546 | 0.6591 | 0.3469 | 13.48 | 408 / 211 / 768 |
-| 2 | `earbuds_glasses` | 0.4864 | 0.6979 | 0.3733 | 12.13 | 439 / 190 / 737 |
-| 2 | `glasses_only` | 0.3375 | 0.6435 | 0.2287 | 9.52 | 269 / 149 / 907 |
+| 1 | `earbuds_glasses` | 0.7034 | 0.8159 | 0.6182 | 10.47 | 727 / 164 / 449 |
+| 1 | `glasses_only` | 0.5545 | 0.8605 | 0.4090 | 4.98 | 481 / 78 / 695 |
+| 2 | `earbuds_glasses` | 0.4883 | 0.7799 | 0.3554 | 7.54 | 418 / 118 / 758 |
+| 2 | `glasses_only` | 0.5251 | 0.8621 | 0.3776 | 4.53 | 444 / 71 / 732 |
+
+Motion-std baseline on test: F1 0.7619, precision 0.8447, recall 0.6939, FP/hour 9.58.
+
+## Superseded runs (10 December 2026, per-sample normalization)
+
+Those runs used per-sample normalization and a second per-window normalization in training only.
+Best test F1 was 0.4864 (`tcn_layers=2`, `earbuds_glasses`), with sample AUC near 0.5.
+They are kept in `runs/` for reference but are no longer the reported results.
 
 ## Earlier numbers (withdrawn)
 
