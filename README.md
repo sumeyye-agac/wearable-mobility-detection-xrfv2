@@ -8,42 +8,43 @@ Is the person walking, standing up or lying down in the last 30 seconds?
 This repo answers that question from the motion sensors in earbuds and smart glasses, with a limit on false alarms.
 
 Earbuds and glasses are worn all day, so they could notice when someone gets up or lies down, for example for fall-risk or activity monitoring.
-But a detector that raises too many false alarms gets switched off.
-So every result here is measured under a budget of at most 10 false alarms per hour.
+A detector that raises too many false alarms gets switched off, so every result here is measured under a budget of at most 10 false alarms per hour.
 
-**What I did**
+## Approach
 
-- Used the [XRF V2](https://arxiv.org/abs/2501.19034) dataset (16 people, 3 rooms) and kept only the sensors people already wear: AirPods and a glasses IMU.
-- Split the data by person, because the 30 s samples overlap by 90 % and come from the same people.
-- Built baselines first: "always yes", one motion number, and a motion-energy rule.
-- Compared a small neural model (`TinyTCN`, 386 parameters) with feature-based models (logistic regression, gradient boosting).
-- Chose every threshold without the person being tested, with a safety margin, and evaluated each of the 16 people once (leave-one-participant-out).
-- Audited my own earlier results and fixed what was wrong (see [What changed](#what-changed-in-december-2026)).
+The data is [XRF V2](https://arxiv.org/abs/2501.19034): 16 people doing daily activities in 3 rooms, cut into 30 s samples.
+Only the sensors people already wear are used: AirPods and an IMU on the glasses.
+The samples overlap by 90 % and come from the same people, so all splits are by person.
 
-**Built with:** Python, NumPy, PyTorch, scikit-learn, h5py.
+Simple baselines come first: "always yes", one motion number, and a motion-energy rule.
+Then a small neural model (`TinyTCN`, 386 parameters) is compared with feature-based models (logistic regression and gradient boosting).
+Every threshold is chosen without the person being tested, with a safety margin of 7 false alarms per hour.
+The main result holds out each of the 16 people once (leave-one-participant-out).
 
-## What I found
+Built with Python, NumPy, PyTorch, scikit-learn and h5py.
 
-Main result: leave-one-participant-out over all 16 people, AirPods + glasses (`earbuds_glasses`).
+## Results
+
+Leave-one-participant-out over all 16 people, AirPods + glasses (`earbuds_glasses`):
 
 | Method | Input | Size | F1 (%) | F1 per person (%) | False alarms / hour | People within budget |
 |---|---|---|---:|---:|---:|---:|
 | Motion std (1 rule) | glasses gyro, whole 30 s | 1 threshold | 66.7 | 66.1 ± 9.8 | 7.0 | 13/16 |
 | Logistic regression | 18 named features, whole 30 s | 19 weights + scaler, 1.6 KB | 83.5 | 83.4 ± 4.6 | 6.8 | 13/16 |
 | Gradient boosting | 18 named features | 200 trees, 383 KB | 84.7 | 84.7 ± 3.6 | 6.8 | 13/16 |
-| **Gradient boosting** | **60 features** | 200 trees, 462 KB | **89.8** | **89.9 ± 3.0** | **6.6** | **14/16** |
+| Gradient boosting | 60 features | 200 trees, 462 KB | 89.8 | 89.9 ± 3.0 | 6.6 | 14/16 |
 
 With the glasses alone, the best method gets 87.7 % F1.
-On the fixed 3-person test split, `TinyTCN` gets 82.3 % F1 with 5 s windows (it was not run 16 times).
+On the fixed 3-person test split, `TinyTCN` gets 82.3 % F1 with 5 s windows. It was not run in the 16-person evaluation.
 
-**Key findings**
+What the results show:
 
-1. **Features over the whole 30 s work best.** They beat the small neural model, which only looks at short windows.
-2. **Motion level and head orientation are the main signals.** Motion-only features were no better than one motion number. Adding where gravity points on the glasses brought a big jump.
-3. **18 clear features are a good trade-off.** They lose about 5 F1 points against 60 features, but every feature has a plain meaning and the logistic regression is only 1.6 KB.
-4. **People differ a lot.** At the same threshold, one person gets about 1 false alarm per hour and another about 18. A threshold chosen on 3 people broke the budget on new people; choosing it on many people with a safety margin (7 instead of 10) kept 14 of 16 people within budget.
-5. **Normalization can erase the signal.** Scaling each 30 s sample by its own statistics removed the motion level. One global scale from the training data fixed it (`TinyTCN` F1 38 % → 70 %).
-6. **The window has to fit the event.** The events last 5–8 s. With 5 s windows instead of 1.5 s, `TinyTCN` went from 70 % to 82 % F1.
+1. Features computed over the whole 30 s work best. They beat the small neural model, which only looks at short windows.
+2. The main signals are the motion level and the head orientation. Motion-only features were no better than one motion number; adding where gravity points on the glasses gave a big jump.
+3. The 18 named features are a good trade-off. They lose about 5 F1 points against 60 features, but each one has a plain meaning, and the logistic regression is only 1.6 KB.
+4. People differ a lot. At the same threshold, one person gets about 1 false alarm per hour and another about 18. A threshold chosen on 3 people broke the budget on new people. Choosing it on many people with a safety margin kept 14 of 16 people within budget.
+5. Normalization can erase the signal. Scaling each sample by its own statistics removed the motion level. One global scale from the training data fixed it (`TinyTCN` F1 from 38 % to 70 %).
+6. The window has to fit the event. The events last 5–8 s. With 5 s windows instead of 1.5 s, `TinyTCN` went from 70 % to 82 % F1.
 
 All tables, the window sweep, the timing results and every run id are in [docs/results.md](docs/results.md).
 
