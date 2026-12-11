@@ -64,6 +64,25 @@ Motion-std baseline on test: F1 0.7619, precision 0.8447, recall 0.6939, FP/hour
 | Logistic regression | `glasses_only` | 0.8204 | 0.8401 | 0.8000 | 0.8844 | 16.60 | 0.829 |
 | Gradient boosting | `glasses_only` | 0.8431 | 0.8131 | 0.8050 | 0.8214 | 14.94 | 0.821 |
 
+## Leave-one-participant-out thresholds (13 dev people, test read once)
+
+Runs: compact `runs/20261211_205356_4355caaa`, full `runs/20261211_205504_4355caaa`.
+
+| Method | Features | Profile | Budget used | Threshold | Test F1 | Precision | Recall | Test FP/hour |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| Motion std | 1 | any | 10 | 19.774 | 0.7846 | 0.8175 | 0.7543 | 12.65 |
+| Motion std | 1 | any | 7 | 21.218 | 0.7421 | 0.8464 | 0.6607 | 9.00 |
+| Gradient boosting | compact | `earbuds_glasses` | 10 | 0.541 | 0.8841 | 0.8553 | 0.9150 | 11.62 |
+| Gradient boosting | compact | `earbuds_glasses` | 7 | 0.720 | 0.8588 | 0.8987 | 0.8223 | 6.96 |
+| Logistic regression | compact | `earbuds_glasses` | 7 | 0.660 | 0.8449 | 0.8824 | 0.8104 | 8.11 |
+| Gradient boosting | full | `earbuds_glasses` | 10 | 0.456 | 0.8957 | 0.8480 | 0.9490 | 12.77 |
+| Gradient boosting | full | `earbuds_glasses` | 7 | 0.622 | 0.8946 | 0.8806 | 0.9090 | 9.26 |
+| Logistic regression | full | `earbuds_glasses` | 7 | 0.608 | 0.8443 | 0.8772 | 0.8138 | 8.56 |
+| Gradient boosting | compact | `glasses_only` | 7 | 0.780 | 0.7499 | 0.8445 | 0.6743 | 9.32 |
+| Logistic regression | compact | `glasses_only` | 7 | 0.758 | 0.7977 | 0.8166 | 0.7798 | 13.16 |
+| Gradient boosting | full | `glasses_only` | 7 | 0.656 | 0.8818 | 0.8818 | 0.8818 | 8.88 |
+| Logistic regression | full | `glasses_only` | 7 | 0.662 | 0.8363 | 0.8689 | 0.8061 | 9.13 |
+
 ## Superseded runs (10 December 2026, per-sample normalization)
 
 Those runs used per-sample normalization and a second per-window normalization in training only.

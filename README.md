@@ -39,6 +39,16 @@ This raised the test F1 of the default model from 37.7 % to 70.3 %.
 
 Finally, models that look at the whole 30 s sample through hand-made features reached test F1 of about 87–89 %.
 
+## Key Findings
+
+1. **The old result was measured on training data.** `test_data.h5` was a link to `train_data.h5`. The old number was 61 % F1. Retrained and tested on new participants, the same pipeline got 38 %.
+2. **Per-sample normalization erased the main signal.** Scaling each 30 s sample by its own mean and std removed the motion level. With one global scale from the train split, the same model went from 38 % to 70 % F1.
+3. **One number beat the neural model.** The raw std of the glasses gyro over 30 s (one feature, no training) got 76 % F1. `TinyTCN` only looks at 1.5 s windows and never sees the whole sample.
+4. **Features over the whole sample work best.** Logistic regression and gradient boosting on whole-sample features reach about 87–90 % F1 and AUC up to 0.94.
+5. **Head orientation matters, not only motion.** Five motion-only features per device were no better than the single motion number. Adding where gravity points (axis means) and the mean levels brought the compact set close to the full set.
+6. **18 clear features are almost as good as 60 at the normal budget.** For `earbuds_glasses`: 88.3 % vs 89.3 % test F1. Under a stricter budget, and for `glasses_only`, the full set is clearly better.
+7. **The false-alarm budget does not transfer easily to new people.** People differ a lot: at the same threshold, one person gets 2 false alarms per hour and another gets 20. A threshold chosen on 3 val people broke the budget on test. Choosing it with leave-one-participant-out over 13 people, with a safety margin (7 per hour instead of 10), kept test within budget.
+
 ## Task Definition
 
 - Positive labels: `Walking (24)`, `Standing Up (26)`, `Lying Down (27)`
@@ -115,12 +125,12 @@ Normalization (`data.normalization`):
 
 All models are trained with the `earbuds_glasses` profile. `glasses_only` uses the same checkpoint with the earbuds input dropped.
 
-## Models at a Glance
+## Methods at a Glance
 
-Every model answers the same question: "Is the person walking, standing up or lying down in this 30 s sample?"
+Every method answers the same question: "Is the person walking, standing up or lying down in this 30 s sample?"
 The numbers are on the test participants, `earbuds_glasses` profile, with the threshold chosen on val.
 
-| Model | What it sees (input) | Size | How it decides | Test F1 (%) | Test AUC |
+| Method | What it sees (input) | Size | How it decides | Test F1 (%) | Test AUC |
 |---|---|---|---|---:|---:|
 | Always positive | nothing | 0 | always says yes | 76.99 (44.9 FP/h) | – |
 | Energy only | 1.5 s candidate windows, glasses channels 3–5 | 0 | peak motion energy in any window ≥ threshold | 49.75 | – |
@@ -211,7 +221,45 @@ For `glasses_only` the compact set loses about 5 F1 points, so the extra feature
 All feature models beat every `TinyTCN` version.
 But all their val thresholds break the FP/hour budget on test (10.9 to 16.6 per hour).
 A threshold tuned on 3 val participants does not hold for 3 new ones.
-A safer calibration is the next open problem.
+The next section fixes this.
+
+### A threshold that holds for new people (leave-one-participant-out)
+
+Instead of 3 val people, the threshold is now chosen on all 13 train and val people.
+Each person is held out once: the model is trained on the other 12 and scores the held-out person.
+The threshold is chosen on these out-of-fold scores.
+Then the final model is trained on all 13 people, and test is read once.
+
+Two budgets were used to choose the threshold: the target of 10 per hour, and 7 per hour as a safety margin.
+
+Test results (`earbuds_glasses`):
+
+| Method | Features | Budget used to choose | Test F1 (%) | Precision (%) | Recall (%) | Test FP/hour | Within 10/hour on test |
+|---|---|---:|---:|---:|---:|---:|---|
+| Motion std | 1 | 10 | 78.46 | 81.75 | 75.43 | 12.65 | no |
+| Motion std | 1 | 7 | 74.21 | 84.64 | 66.07 | 9.00 | yes |
+| Gradient boosting | compact (18) | 10 | 88.41 | 85.53 | 91.50 | 11.62 | no |
+| Gradient boosting | compact (18) | 7 | 85.88 | 89.87 | 82.23 | 6.96 | yes |
+| Logistic regression | full (60) | 7 | 84.43 | 87.72 | 81.38 | 8.56 | yes |
+| Gradient boosting | full (60) | 10 | 89.57 | 84.80 | 94.90 | 12.77 | no |
+| **Gradient boosting** | **full (60)** | **7** | **89.46** | **88.06** | **90.90** | **9.26** | **yes** |
+
+Test results (`glasses_only`, budget 7):
+
+| Method | Features | Test F1 (%) | Test FP/hour | Within 10/hour on test |
+|---|---|---:|---:|---|
+| Gradient boosting | compact (9) | 74.99 | 9.32 | yes |
+| Logistic regression | full (30) | 83.63 | 9.13 | yes |
+| Gradient boosting | full (30) | 88.18 | 8.88 | yes |
+
+What we learn:
+
+- With budget 10, every method still breaks the budget on test. The reason is that people differ a lot. On the 13 dev people, at the chosen threshold, false alarms range from about 2 per hour for one person to over 20 per hour for another.
+- With the safety margin (budget 7 when choosing), all `earbuds_glasses` rows and all but one `glasses_only` row stay within 10 per hour on test. Only compact logistic regression on `glasses_only` still breaks it (13.2 per hour).
+- The best method inside the budget is gradient boosting on the full feature set: test F1 89.5 % (`earbuds_glasses`) and 88.2 % (`glasses_only`).
+- Under this stricter budget the compact set loses more: 85.9 % vs 89.5 % for `earbuds_glasses`. The compact set is easier to explain. The full set gives the best numbers.
+
+Runs: compact `runs/20261211_205356_4355caaa`, full `runs/20261211_205504_4355caaa` (`scripts/run_feature_models.py --calibration lopo --feature-set compact|full`).
 
 ### Threshold-free check (sample-level ROC AUC)
 
@@ -311,7 +359,8 @@ xrfv2-edge-tal event-eval \
 
 ## Limits
 
-- A one-feature baseline (raw motion std) beats every `TinyTCN` model. Feature models beat it, but they break the FP/hour budget on test.
+- A one-feature baseline (raw motion std) beats every `TinyTCN` model.
+- The FP/hour budget holds on test only with a safety margin (budget 7 when choosing). False alarms differ a lot from person to person.
 - One training seed per model. Differences of a few F1 points may be noise.
 - Only 3 participants are in test, so the numbers depend on who they are. Leave-one-participant-out would be stronger.
 - The glasses IMU is assumed to be receiver index 0 of the `imu` tensor, and its gyro to be channels 3–5, as in earlier versions. This mapping is not checked against the dataset paper.
