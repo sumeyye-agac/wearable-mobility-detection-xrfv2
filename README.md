@@ -1,6 +1,6 @@
 # Mobility Detection from Earbuds and Smart Glasses (XRF V2)
 
-[![CI](https://img.shields.io/github/actions/workflow/status/sumeyye-agac/wearable-edge-xrfv2-benchmark/ci.yml?branch=main&label=CI)](https://github.com/sumeyye-agac/wearable-edge-xrfv2-benchmark/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/sumeyye-agac/wearable-mobility-detection-xrfv2/ci.yml?branch=main&label=CI)](https://github.com/sumeyye-agac/wearable-mobility-detection-xrfv2/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB)
 ![Evaluation](https://img.shields.io/badge/Evaluation-leave--one--participant--out-2E8B57)
 
