@@ -53,5 +53,21 @@ def test_baselines_report_always_positive_and_energy(tmp_path: Path) -> None:
     always = payload["report"]["always_positive"]["sample_presence"]
     assert always["recall"] == 1.0
     assert always["precision"] == 0.5
+    assert "motion_std" in payload["report"]
     energy = payload["report"]["energy_only"]["sample_presence"]
     assert energy["tp"] + energy["fn"] == 1
+
+
+def test_global_stats_keep_amplitude_differences() -> None:
+    from xrfv2_edge_tal.event.preprocess import compute_global_stats, normalize_modalities
+
+    quiet = {"m": np.random.default_rng(1).normal(0.0, 0.1, size=(100, 3))}
+    loud = {"m": np.random.default_rng(2).normal(0.0, 2.0, size=(100, 3))}
+    stats = compute_global_stats([quiet, loud])
+    zq = normalize_modalities(quiet, stats=stats)["m"]
+    zl = normalize_modalities(loud, stats=stats)["m"]
+    assert float(np.std(zl)) > 5 * float(np.std(zq))
+    # per-sample normalization makes both look the same
+    pq = normalize_modalities(quiet)["m"]
+    pl = normalize_modalities(loud)["m"]
+    assert abs(float(np.std(pq)) - float(np.std(pl))) < 0.05

@@ -15,7 +15,12 @@ from xrfv2_edge_tal.checkpoint import load_checkpoint, save_checkpoint
 from xrfv2_edge_tal.data.adapters import DummyAdapter, XRFV2H5Adapter
 from xrfv2_edge_tal.data.prepare import compute_dataset_fingerprint
 from xrfv2_edge_tal.event.candidates import default_candidate_config
-from xrfv2_edge_tal.event.preprocess import normalization_config, normalize_modalities
+from xrfv2_edge_tal.event.preprocess import (
+    compute_global_stats,
+    normalization_config,
+    normalization_mode,
+    normalize_modalities,
+)
 from xrfv2_edge_tal.event.window_dataset import build_windows_for_sample
 from xrfv2_edge_tal.labels.xrfv2_labels import (
     build_binary_frame_labels,
@@ -286,6 +291,7 @@ def _mine_hard_negative_windows(
     hard_negative_cfg: dict[str, Any],
     norm_enabled: bool,
     norm_clip: float,
+    norm_stats: dict[str, dict[str, list[float]]] | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
     if not bool(hard_negative_cfg["enabled"]):
         return {}
@@ -310,7 +316,7 @@ def _mine_hard_negative_windows(
             source_modality=source_modality,
         )
         x_sel = _select_modalities_for_profile(x, config=config, profile_name=profile_name)
-        x_sel = normalize_modalities(x_sel, enabled=norm_enabled, clip=norm_clip)
+        x_sel = normalize_modalities(x_sel, enabled=norm_enabled, clip=norm_clip, stats=norm_stats)
         windows = build_windows_for_sample(
             x_dict=x_sel,
             segments=segments,
@@ -326,11 +332,9 @@ def _mine_hard_negative_windows(
         for window in windows:
             if int(window["y"]) != 0:
                 continue
-            x_win = normalize_modalities(
-                dict(window["x_window"]),
-                enabled=norm_enabled,
-                clip=norm_clip,
-            )
+            # Windows are cut from the per-sample normalized sequence, the
+            # same input the model sees in eval/calibration. No second pass.
+            x_win = dict(window["x_window"])
             score = float(np.mean(model.predict_proba(x_win)[:, 1]))
             if score < score_threshold:
                 continue
@@ -427,6 +431,17 @@ def train_event_main(
     if max_train_samples > 0:
         train_ids = train_ids[:max_train_samples]
 
+    # Global normalization: one mean/std per channel from the training split,
+    # saved in the checkpoint so eval and calibration use the same scale.
+    norm_stats: dict[str, dict[str, list[float]]] | None = None
+    if norm_enabled and normalization_mode(data_cfg) == "global":
+        norm_stats = compute_global_stats(
+            _select_modalities_for_profile(
+                adapter.get_sample(sid, "train")[0], config=config, profile_name=profile_name
+            )
+            for sid in train_ids
+        )
+
     history: list[dict[str, float | int]] = []
     total_steps = 0
     total_windows = 0
@@ -452,7 +467,9 @@ def train_event_main(
                 source_modality=source_modality,
             )
             x_sel = _select_modalities_for_profile(x, config=config, profile_name=profile_name)
-            x_sel = normalize_modalities(x_sel, enabled=norm_enabled, clip=norm_clip)
+            x_sel = normalize_modalities(
+                x_sel, enabled=norm_enabled, clip=norm_clip, stats=norm_stats
+            )
 
             if event_mode == "flat":
                 seq_len = int(next(iter(x_sel.values())).shape[0])
@@ -511,11 +528,11 @@ def train_event_main(
             total_negative_windows += int(num_neg_before)
             total_negative_windows_kept += int(num_neg_after)
             for window in windows:
-                x_win = normalize_modalities(
-                    dict(window["x_window"]),
-                    enabled=norm_enabled,
-                    clip=norm_clip,
-                )
+                # Do not normalize each window again: eval, calibration and the
+                # end-to-end pipeline feed windows cut from the per-sample
+                # normalized sequence, and per-window scaling would also erase
+                # the motion amplitude that separates moving from still.
+                x_win = dict(window["x_window"])
                 win_len = int(next(iter(x_win.values())).shape[0])
                 label = int(window["y"])
                 label_mode = str(hierarchical_cfg.get("window_label_mode", "pooled_max"))
@@ -542,11 +559,6 @@ def train_event_main(
                             )
                             for key, arr in x_teacher_full.items()
                         }
-                        x_teacher_window = normalize_modalities(
-                            x_teacher_window,
-                            enabled=norm_enabled,
-                            clip=norm_clip,
-                        )
                         teacher_probs = teacher_model.predict_proba(x_teacher_window)
 
                 repeat = max(1, int(round(float(window.get("weight", 1.0)))))
@@ -603,6 +615,7 @@ def train_event_main(
                 hard_negative_cfg=hard_negative_cfg,
                 norm_enabled=norm_enabled,
                 norm_clip=norm_clip,
+                norm_stats=norm_stats,
             )
             hard_negative_windows_last = int(sum(len(v) for v in hard_negative_pool.values()))
             hard_negative_history.append(
@@ -632,6 +645,8 @@ def train_event_main(
         "selected_profile": profile_name,
         "selected_modalities": config["data"]["profiles"][profile_name],
         "positive_label_ids": sorted(int(x) for x in positive_ids),
+        "normalization": "global" if norm_stats is not None else "per_sample",
+        "norm_stats": norm_stats,
     }
     checkpoint_path = save_checkpoint(
         run_dir / "checkpoints" / "last.npz", model.state_dict(), metadata

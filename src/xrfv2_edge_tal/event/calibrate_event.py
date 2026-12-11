@@ -202,7 +202,9 @@ def calibrate_event_main(
                 source_modality=source_modality,
             )
             x_sel = _select_modalities_for_profile(x, config=config, profile_name=profile_name)
-            x_sel = normalize_modalities(x_sel, enabled=norm_enabled, clip=norm_clip)
+            x_sel = normalize_modalities(
+                x_sel, enabled=norm_enabled, clip=norm_clip, stats=metadata.get("norm_stats")
+            )
             seq_len = int(next(iter(x_sel.values())).shape[0])
 
             gt_segments: list[dict[str, Any]] = []

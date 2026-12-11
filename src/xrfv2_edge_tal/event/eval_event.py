@@ -388,6 +388,7 @@ def _evaluate_profile(
     hierarchical_cfg: dict[str, float | int],
     norm_enabled: bool,
     norm_clip: float | None,
+    norm_stats: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]], float]:
     eval_cfg = config.get("eval", {})
     trigger_cfg = eval_cfg.get("trigger", {})
@@ -421,7 +422,7 @@ def _evaluate_profile(
             source_modality=source_modality,
         )
         x_sel = _select_modalities_for_profile(x, config=config, profile_name=profile_name)
-        x_sel = normalize_modalities(x_sel, enabled=norm_enabled, clip=norm_clip)
+        x_sel = normalize_modalities(x_sel, enabled=norm_enabled, clip=norm_clip, stats=norm_stats)
         seq_len = int(next(iter(x_sel.values())).shape[0])
         if event_mode == "flat":
             probs = model.predict_proba(x_sel)
@@ -635,13 +636,19 @@ def eval_event_main(
             hierarchical_cfg=hierarchical_cfg,
             norm_enabled=norm_enabled,
             norm_clip=norm_clip,
+            norm_stats=metadata.get("norm_stats"),
         )
 
         sample_x, _, _ = adapter.get_sample(adapter.split_ids(split)[0], split)
         sample_x_sel = _select_modalities_for_profile(
             sample_x, config=config, profile_name=profile_name
         )
-        sample_x_sel = normalize_modalities(sample_x_sel, enabled=norm_enabled, clip=norm_clip)
+        sample_x_sel = normalize_modalities(
+            sample_x_sel,
+            enabled=norm_enabled,
+            clip=norm_clip,
+            stats=metadata.get("norm_stats"),
+        )
         if event_mode == "hierarchical":
             candidates = _hierarchical_candidates(
                 x_profile=sample_x_sel,

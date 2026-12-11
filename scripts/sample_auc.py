@@ -49,7 +49,12 @@ for sid in ids:
     x, _, _ = ad.get_sample(sid, split)
     segs = ad.get_segments(sid, split, "imu")
     y.append(int(any(int(g["label"]) in (24, 26, 27) for g in segs)))
-    xs = normalize_modalities(_select_modalities_for_profile(x, cfg, profile), enabled=ne, clip=nc)
+    xs = normalize_modalities(
+        _select_modalities_for_profile(x, cfg, profile),
+        enabled=ne,
+        clip=nc,
+        stats=md.get("norm_stats"),
+    )
     best = 0.0
     for a, b in _hierarchical_candidates(xs, ft, h):
         xw = {k: _slice_or_pad_window(v, a, b, w) for k, v in xs.items()}

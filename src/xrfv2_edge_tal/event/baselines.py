@@ -4,6 +4,10 @@ Two baselines, reported next to the learned model:
 
 - ``always_positive``: one trigger in every sample. It shows what
   ``sample_presence`` F1 looks like when the detector ignores the input.
+- ``motion_std``: one score per sample, the raw (not normalized) standard
+  deviation of the glasses gyro channels over the whole 30 s window. Its
+  threshold is chosen on the calibration split under the FP/hour budget. It
+  is a one-feature bar that a learned model should beat.
 - ``energy_only``: the same glasses-IMU candidate generator the model uses,
   but each candidate is scored by its peak motion energy instead of by the
   model. Its threshold is chosen on the calibration split under the same
@@ -34,7 +38,12 @@ from xrfv2_edge_tal.event.eval_event import (
     _sequence_duration_seconds,
 )
 from xrfv2_edge_tal.event.metrics import compute_event_metrics
-from xrfv2_edge_tal.event.preprocess import normalization_config, normalize_modalities
+from xrfv2_edge_tal.event.preprocess import (
+    compute_global_stats,
+    normalization_config,
+    normalization_mode,
+    normalize_modalities,
+)
 
 
 def _collect_split(
@@ -44,6 +53,7 @@ def _collect_split(
     profile_name: str,
     positive_ids: set[int],
     max_samples: int,
+    norm_stats: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     eval_cfg = config.get("eval", {})
     frame_time_s = float(eval_cfg.get("frame_time_s", 0.02))
@@ -58,6 +68,7 @@ def _collect_split(
     ground_truth: list[dict[str, Any]] = []
     candidates: list[dict[str, Any]] = []
     sample_mid_times: dict[str, float] = {}
+    motion_std: dict[str, float] = {}
     duration_s = 0.0
     for sample_id in sample_ids:
         x, segments_raw, meta = adapter.get_sample(sample_id, split)
@@ -69,7 +80,9 @@ def _collect_split(
             source_modality=source_modality,
         )
         x_sel = _select_modalities_for_profile(x, config=config, profile_name=profile_name)
-        x_sel = normalize_modalities(x_sel, enabled=norm_enabled, clip=norm_clip)
+        if "imu_gl" in x_sel and x_sel["imu_gl"].shape[1] >= 6:
+            motion_std[sample_id] = float(np.std(x_sel["imu_gl"][:, 3:6]))
+        x_sel = normalize_modalities(x_sel, enabled=norm_enabled, clip=norm_clip, stats=norm_stats)
         seq_len = int(next(iter(x_sel.values())).shape[0])
         for seg in segments:
             if int(seg["label"]) not in positive_ids:
@@ -111,6 +124,7 @@ def _collect_split(
         "ground_truth": ground_truth,
         "candidates": candidates,
         "sample_mid_times": sample_mid_times,
+        "motion_std": motion_std,
     }
 
 
@@ -152,8 +166,21 @@ def run_baselines(
     positive_ids = _resolve_positive_ids(
         config=config, adapter_name=adapter_name, data_root=data_root
     )
-    cal = _collect_split(adapter, config, cal_split, profile_name, positive_ids, max_samples)
-    rep = _collect_split(adapter, config, rep_split, profile_name, positive_ids, max_samples)
+    norm_stats = None
+    data_cfg = config.get("data", {})
+    if normalization_config(data_cfg)[0] and normalization_mode(data_cfg) == "global":
+        norm_stats = compute_global_stats(
+            _select_modalities_for_profile(
+                adapter.get_sample(sid, "train")[0], config=config, profile_name=profile_name
+            )
+            for sid in adapter.split_ids("train")
+        )
+    cal = _collect_split(
+        adapter, config, cal_split, profile_name, positive_ids, max_samples, norm_stats
+    )
+    rep = _collect_split(
+        adapter, config, rep_split, profile_name, positive_ids, max_samples, norm_stats
+    )
 
     # Energy-only: sweep thresholds over quantiles of calibration-split scores.
     scores = np.array([float(c["score"]) for c in cal["candidates"]], dtype=np.float64)
@@ -172,12 +199,36 @@ def run_baselines(
     )
     energy_thr = float(best["threshold"])
 
+    def _motion_preds(data: dict[str, Any], thr: float) -> list[dict[str, Any]]:
+        return [
+            {"sample_id": sid, "time": data["sample_mid_times"][sid], "score": v}
+            for sid, v in data["motion_std"].items()
+            if v >= thr
+        ]
+
+    m_scores = np.array(list(cal["motion_std"].values()), dtype=np.float64)
+    m_grid = (
+        sorted(set(np.quantile(m_scores, np.linspace(0.0, 1.0, 200)).tolist()))
+        if m_scores.size
+        else [0.0]
+    )
+    m_rows = []
+    for thr in m_grid:
+        m = _metrics(_motion_preds(cal, thr), cal, onset_tol)
+        m_rows.append({"threshold": float(thr), metric_mode: m[metric_mode]})
+    m_feasible = [r for r in m_rows if float(r[metric_mode]["fp_per_hour"]) <= fp_hour_budget]
+    m_best = max(
+        m_feasible or m_rows,
+        key=lambda r: (float(r[metric_mode]["f1"]), -float(r[metric_mode]["fp_per_hour"])),
+    )
+
     always_preds = [
         {"sample_id": sid, "time": t, "score": 1.0} for sid, t in rep["sample_mid_times"].items()
     ]
     report = {
         "always_positive": _metrics(always_preds, rep, onset_tol),
         "energy_only": _metrics(_energy_predictions(rep, energy_thr), rep, onset_tol),
+        "motion_std": _metrics(_motion_preds(rep, float(m_best["threshold"])), rep, onset_tol),
         "energy_only_all_candidates": _metrics(rep["candidates"], rep, onset_tol),
     }
 
@@ -200,6 +251,11 @@ def run_baselines(
             "threshold": energy_thr,
             "budget_met_on_calibration": bool(feasible),
             "calibration_row": best,
+        },
+        "motion_std": {
+            "threshold": float(m_best["threshold"]),
+            "budget_met_on_calibration": bool(m_feasible),
+            "calibration_row": m_best,
         },
         "report": report,
     }

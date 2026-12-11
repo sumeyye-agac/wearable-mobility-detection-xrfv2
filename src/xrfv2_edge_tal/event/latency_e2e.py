@@ -43,6 +43,7 @@ def _pipeline(
     profile_name: str,
     threshold: float,
     cooldown_s: float,
+    norm_stats: dict[str, Any] | None = None,
 ) -> tuple[int, int]:
     eval_cfg = config.get("eval", {})
     frame_time_s = float(eval_cfg.get("frame_time_s", 0.02))
@@ -50,7 +51,7 @@ def _pipeline(
     norm_enabled, norm_clip = normalization_config(config.get("data", {}))
 
     x_sel = _select_modalities_for_profile(x_raw, config=config, profile_name=profile_name)
-    x_sel = normalize_modalities(x_sel, enabled=norm_enabled, clip=norm_clip)
+    x_sel = normalize_modalities(x_sel, enabled=norm_enabled, clip=norm_clip, stats=norm_stats)
     candidates = _hierarchical_candidates(
         x_profile=x_sel, frame_time_s=frame_time_s, hierarchical_cfg=hcfg
     )
@@ -102,12 +103,14 @@ def benchmark_end_to_end(
     samples = [adapter.get_sample(ids[int(i)], split)[0] for i in pick]
 
     for x in samples[:warmup]:
-        _pipeline(x, model, config, profile_name, threshold, cooldown_s)
+        _pipeline(x, model, config, profile_name, threshold, cooldown_s, metadata.get("norm_stats"))
     times_ms: list[float] = []
     n_cands: list[int] = []
     for x in samples[warmup:]:
         t0 = time.perf_counter()
-        n_c, _ = _pipeline(x, model, config, profile_name, threshold, cooldown_s)
+        n_c, _ = _pipeline(
+            x, model, config, profile_name, threshold, cooldown_s, metadata.get("norm_stats")
+        )
         times_ms.append((time.perf_counter() - t0) * 1000.0)
         n_cands.append(n_c)
 
