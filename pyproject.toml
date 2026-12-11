@@ -23,6 +23,9 @@ dev = [
   "pytest>=8.0",
   "ruff>=0.6",
 ]
+features = [
+  "scikit-learn>=1.3",
+]
 
 [project.scripts]
 xrfv2-edge-tal = "xrfv2_edge_tal.cli:app"

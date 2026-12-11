@@ -71,3 +71,17 @@ def test_global_stats_keep_amplitude_differences() -> None:
     pq = normalize_modalities(quiet)["m"]
     pl = normalize_modalities(loud)["m"]
     assert abs(float(np.std(pq)) - float(np.std(pl))) < 0.05
+
+
+def test_sample_features_shape_and_motion_signal() -> None:
+    from xrfv2_edge_tal.event.features import GROUP_FEATURES, sample_features
+
+    rng = np.random.default_rng(0)
+    quiet = {"imu_gl": rng.normal(0.0, 0.1, size=(2048, 6))}
+    loud = {"imu_gl": rng.normal(0.0, 2.0, size=(2048, 6))}
+    fq, names = sample_features(quiet, fs=2048 / 30)
+    fl, _ = sample_features(loud, fs=2048 / 30)
+    assert fq.shape == (2 * len(GROUP_FEATURES),)
+    assert len(names) == fq.shape[0]
+    i = names.index("imu_gl.g1.mag_std")
+    assert fl[i] > 10 * fq[i]
