@@ -55,6 +55,15 @@ Motion-std baseline on test: F1 0.7619, precision 0.8447, recall 0.6939, FP/hour
 | Logistic regression | `glasses_only` | 0.439 | 0.8738 | 0.8307 | 0.9218 | 14.11 | 0.885 |
 | Gradient boosting | `glasses_only` | 0.510 | 0.8913 | 0.8642 | 0.9201 | 10.86 | 0.920 |
 
+## Compact feature set (run `runs/20261211_204531_4355caaa`, 9 named features per device)
+
+| Model | Profile | Val F1 | Test F1 | Precision | Recall | FP/hour | Test AUC |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Logistic regression | `earbuds_glasses` | 0.8825 | 0.8778 | 0.8450 | 0.9133 | 12.58 | 0.892 |
+| Gradient boosting | `earbuds_glasses` | 0.8911 | 0.8831 | 0.8370 | 0.9345 | 13.67 | 0.905 |
+| Logistic regression | `glasses_only` | 0.8204 | 0.8401 | 0.8000 | 0.8844 | 16.60 | 0.829 |
+| Gradient boosting | `glasses_only` | 0.8431 | 0.8131 | 0.8050 | 0.8214 | 14.94 | 0.821 |
+
 ## Superseded runs (10 December 2026, per-sample normalization)
 
 Those runs used per-sample normalization and a second per-window normalization in training only.

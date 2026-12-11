@@ -115,6 +115,35 @@ Normalization (`data.normalization`):
 
 All models are trained with the `earbuds_glasses` profile. `glasses_only` uses the same checkpoint with the earbuds input dropped.
 
+## Models at a Glance
+
+Every model answers the same question: "Is the person walking, standing up or lying down in this 30 s sample?"
+The numbers are on the test participants, `earbuds_glasses` profile, with the threshold chosen on val.
+
+| Model | What it sees (input) | Size | How it decides | Test F1 (%) | Test AUC |
+|---|---|---|---|---:|---:|
+| Always positive | nothing | 0 | always says yes | 76.99 (44.9 FP/h) | – |
+| Energy only | 1.5 s candidate windows, glasses channels 3–5 | 0 | peak motion energy in any window ≥ threshold | 49.75 | – |
+| Motion std | whole 30 s, raw glasses channels 3–5 | 1 number | std over 30 s ≥ threshold | 76.21 | 0.807 |
+| `TinyTCN` (1 layer) | 1.5 s candidate windows (about 102 frames × 12 channels: 6 glasses + 6 earbuds), global normalization | 386 params | score per frame → max in window → max over windows | 70.34 | 0.752 |
+| Logistic regression, compact | whole 30 s, raw signal → 9 named features per device (18) | 19 weights | weighted sum → probability ≥ threshold | 87.78 | 0.892 |
+| Gradient boosting, compact | same 18 features | 200 small trees | tree votes → probability ≥ threshold | 88.31 | 0.905 |
+| Gradient boosting, full | whole 30 s, raw signal → 30 features per device (60) | 200 small trees | same | 89.34 | 0.933 |
+
+Where the 1.5 s comes from: `window_len_s: 1.50` in the config (candidate stage, added in February 2026).
+It is a design choice for the candidate windows, not a property of the dataset.
+
+The 9 compact features per device (`src/xrfv2_edge_tal/event/features.py`, `compact_features`):
+
+| Feature | Meaning |
+|---|---|
+| `motion` | how much it moves: std of the channels 3–5 magnitude |
+| `jerk` | how sharp the movement is: mean frame-to-frame change of that magnitude |
+| `gait` | walking rhythm: share of channels 0–2 power at 0.5–3 Hz |
+| `posture_shift` | body position change: channels 0–2 mean at the end minus at the start |
+| `orient_ax0`, `orient_ax1`, `orient_ax2` | how the head is held: channels 0–2 mean per axis (where gravity points) |
+| `level_g0`, `level_g1` | mean magnitude of channels 0–2 and 3–5 |
+
 ## Results
 
 All models were trained on the train participants with seed 42 and global normalization.
@@ -152,24 +181,35 @@ How to read this:
 
 ### Feature models over the whole sample (test, `sample_presence`)
 
-The task asks one question per 30 s sample. So these models look at the whole sample at once.
-`src/xrfv2_edge_tal/event/features.py` computes 15 features per 3-axis group, from the raw signal:
-magnitude stats, per-axis mean and std, posture shift (start vs end of the sample), gait-band power (0.5–3 Hz) and dominant frequency.
-That gives 60 features for `earbuds_glasses` and 30 for `glasses_only`.
+The task asks one question per 30 s sample. So these models look at the whole sample at once, on the raw signal.
+Two feature sets were tried:
+
+- **compact** (default): 9 named features per device (table above), 18 for `earbuds_glasses`, 9 for `glasses_only`.
+- **full**: 15 features per 3-axis group, 30 per device (magnitude stats, per-axis mean and std, posture shift, gait-band power, dominant frequency). Many of them measure almost the same thing.
+
+A first compact try with 5 features per device (motion, jerk, gait, posture shift, tilt) got val F1 of only 0.71–0.78, about the same as motion std alone.
+Adding where gravity points (axis means) and the mean levels brought it close to the full set.
+So head orientation is a key signal, next to the motion level.
+
 Thresholds were chosen on val under `FP/hour <= 10`, and test was read once.
 
-| Model | Profile | F1 (%) | Precision (%) | Recall (%) | FP/hour | AUC |
-|---|---|---:|---:|---:|---:|---:|
-| Motion std (1 feature) | glasses gyro | 76.21 | 84.40 | 69.47 | 9.64 | 0.807 |
-| Logistic regression | `earbuds_glasses` | 87.42 | 84.63 | 90.39 | 12.33 | 0.901 |
-| Gradient boosting | `earbuds_glasses` | **89.34** | 83.10 | 96.60 | 14.75 | **0.933** |
-| Logistic regression | `glasses_only` | 87.38 | 83.07 | 92.18 | 14.11 | 0.885 |
-| Gradient boosting | `glasses_only` | 89.13 | 86.42 | 92.01 | 10.86 | 0.920 |
+| Model | Features | Profile | Val F1 (%) | Test F1 (%) | Precision (%) | Recall (%) | FP/hour | Test AUC |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| Logistic regression | compact (18) | `earbuds_glasses` | 88.25 | 87.78 | 84.50 | 91.33 | 12.58 | 0.892 |
+| Gradient boosting | compact (18) | `earbuds_glasses` | 89.11 | **88.31** | 83.70 | 93.45 | 13.67 | 0.905 |
+| Logistic regression | full (60) | `earbuds_glasses` | 90.09 | 87.42 | 84.63 | 90.39 | 12.33 | 0.901 |
+| Gradient boosting | full (60) | `earbuds_glasses` | 91.82 | **89.34** | 83.10 | 96.60 | 14.75 | 0.933 |
+| Logistic regression | compact (9) | `glasses_only` | 82.04 | 84.01 | 80.00 | 88.44 | 16.60 | 0.829 |
+| Gradient boosting | compact (9) | `glasses_only` | 84.31 | 81.31 | 80.50 | 82.14 | 14.94 | 0.821 |
+| Logistic regression | full (30) | `glasses_only` | 88.45 | 87.38 | 83.07 | 92.18 | 14.11 | 0.885 |
+| Gradient boosting | full (30) | `glasses_only` | 90.00 | 89.13 | 86.42 | 92.01 | 10.86 | 0.920 |
 
-Run: `runs/20261211_203447_4355caaa` (`scripts/run_feature_models.py`, needs `pip install -e ".[features]"`).
+Runs: compact `runs/20261211_204531_4355caaa`, full `runs/20261211_203447_4355caaa` (`scripts/run_feature_models.py --feature-set compact|full`, needs `pip install -e ".[features]"`).
 
-These models beat every `TinyTCN` version by a wide margin.
-But all their val thresholds break the FP/hour budget on test (10.9 to 14.8 per hour).
+For `earbuds_glasses` the compact set is almost as good as the full set, with 18 clear features instead of 60.
+For `glasses_only` the compact set loses about 5 F1 points, so the extra features help there.
+All feature models beat every `TinyTCN` version.
+But all their val thresholds break the FP/hour budget on test (10.9 to 16.6 per hour).
 A threshold tuned on 3 val participants does not hold for 3 new ones.
 A safer calibration is the next open problem.
 
