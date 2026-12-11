@@ -94,3 +94,13 @@ def test_compact_features_have_clear_names() -> None:
     values, names = compact_features(x, fs=2048 / 30)
     assert values.shape == (len(COMPACT_FEATURES),)
     assert names[0] == "imu_gl.motion"
+
+
+def test_choose_threshold_respects_budget() -> None:
+    from xrfv2_edge_tal.event.feature_model import _choose_threshold
+
+    y = np.array([1, 1, 1, 0, 0, 0, 0, 0])
+    s = np.array([0.9, 0.8, 0.4, 0.7, 0.3, 0.2, 0.1, 0.05])
+    thr, met, row = _choose_threshold(y, s, hours=1.0, budget=0.5)
+    assert met and row["fp"] == 0
+    assert thr > 0.7

@@ -204,4 +204,130 @@ def run_feature_models(
     return run_dir
 
 
-__all__ = ["run_feature_models"]
+def run_feature_models_lopo(
+    config: dict[str, Any],
+    data_root: str,
+    adapter_name: str = "xrfv2",
+    seed: int = 42,
+    output_dir: str = "runs",
+    profiles: tuple[str, ...] = ("earbuds_glasses", "glasses_only"),
+    fp_hour_budgets: tuple[float, ...] = (10.0, 7.0),
+    sample_seconds: float = 30.0,
+    feature_set: str = "compact",
+) -> Path:
+    """Choose thresholds with leave-one-participant-out on train + val.
+
+    Why: a threshold chosen on only 3 val participants broke the FP/hour
+    budget on the 3 test participants. Here every train and val participant
+    is held out once. Each model is trained on the others and scores the
+    held-out person. The threshold is chosen on these out-of-fold scores of
+    13 people. The final model is trained on all 13 and test is read once.
+    A stricter budget (default 7 per hour) is also reported as a safety margin.
+    """
+    from sklearn.ensemble import HistGradientBoostingClassifier
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    eval_cfg = config.get("eval", {})
+    cal_split = str(eval_cfg.get("calibration_split", "val"))
+    rep_split = str(eval_cfg.get("split", "test"))
+    fs = 1.0 / float(eval_cfg.get("frame_time_s", 0.02))
+    adapter = _adapter_from_name(
+        adapter_name=adapter_name, data_root=data_root, seed=seed, config=config
+    )
+    participants = getattr(adapter, "sample_participant", None)
+    if participants is None:
+        raise ValueError("leave-one-participant-out needs data.participant_split")
+    positive_ids = _resolve_positive_ids(
+        config=config, adapter_name=adapter_name, data_root=data_root
+    )
+
+    def make(name: str) -> Any:
+        if name == "logreg":
+            return make_pipeline(
+                StandardScaler(), LogisticRegression(max_iter=2000, random_state=seed)
+            )
+        return HistGradientBoostingClassifier(
+            max_iter=200, learning_rate=0.05, max_leaf_nodes=15, random_state=seed
+        )
+
+    results: dict[str, Any] = {}
+    for profile in profiles:
+        dev_x, dev_y, dev_m, dev_g = [], [], [], []
+        for split in ("train", cal_split):
+            x, y, m, _ = _split_matrix(
+                adapter, config, split, profile, positive_ids, fs, feature_set
+            )
+            dev_x.append(x)
+            dev_y.append(y)
+            dev_m.append(m)
+            dev_g.extend(participants[int(i)] for i in adapter.split_ids(split))
+        xd, yd, md = np.vstack(dev_x), np.concatenate(dev_y), np.concatenate(dev_m)
+        gd = np.asarray(dev_g)
+        xt, yt, mt, names = _split_matrix(
+            adapter, config, rep_split, profile, positive_ids, fs, feature_set
+        )
+        hours_d = len(yd) * sample_seconds / 3600.0
+        hours_t = len(yt) * sample_seconds / 3600.0
+        prof: dict[str, Any] = {
+            "num_features": len(names),
+            "dev_participants": sorted(set(gd.tolist()), key=int),
+            "num_samples": {"dev": int(len(yd)), rep_split: int(len(yt))},
+        }
+
+        scorers: dict[str, tuple[np.ndarray, np.ndarray]] = {"motion_std": (md, mt)}
+        for name in ("logreg", "gboost"):
+            oof = np.zeros(len(yd))
+            for pid in np.unique(gd):
+                held = gd == pid
+                model = make(name).fit(xd[~held], yd[~held])
+                oof[held] = model.predict_proba(xd[held])[:, 1]
+            final = make(name).fit(xd, yd)
+            scorers[name] = (oof, final.predict_proba(xt)[:, 1])
+
+        for name, (s_dev, s_test) in scorers.items():
+            out: dict[str, Any] = {"dev_oof_auc": _auc(yd, s_dev), "test_auc": _auc(yt, s_test)}
+            for budget in fp_hour_budgets:
+                thr, met, row = _choose_threshold(yd, s_dev, hours_d, budget)
+                per_person = []
+                for pid in np.unique(gd):
+                    sel = gd == pid
+                    pm = _presence_metrics(
+                        yd[sel], s_dev[sel], thr, sel.sum() * sample_seconds / 3600.0
+                    )
+                    per_person.append(pm["fp_per_hour"])
+                out[f"budget_{budget:g}"] = {
+                    "threshold": thr,
+                    "budget_met_on_dev": met,
+                    "dev_oof": row,
+                    "dev_fp_per_hour_by_person": {
+                        "min": float(np.min(per_person)),
+                        "median": float(np.median(per_person)),
+                        "max": float(np.max(per_person)),
+                    },
+                    rep_split: _presence_metrics(yt, s_test, thr, hours_t),
+                }
+            prof[name] = out
+        results[profile] = prof
+
+    run_dir = create_run_dir(
+        base_dir=output_dir,
+        config_dict=config,
+        command_str="scripts/run_feature_models.py --calibration lopo",
+    )
+    write_metrics(
+        run_dir,
+        {
+            "task": "event_feature_models_lopo",
+            "metric_mode": "sample_presence",
+            "feature_set": feature_set,
+            "fp_hour_budgets": list(fp_hour_budgets),
+            "report_split": rep_split,
+            "results": results,
+        },
+    )
+    return run_dir
+
+
+__all__ = ["run_feature_models", "run_feature_models_lopo"]

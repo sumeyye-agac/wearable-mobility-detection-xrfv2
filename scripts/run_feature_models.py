@@ -10,7 +10,7 @@ from __future__ import annotations
 import argparse
 
 from xrfv2_edge_tal.config import load_yaml_config
-from xrfv2_edge_tal.event.feature_model import run_feature_models
+from xrfv2_edge_tal.event.feature_model import run_feature_models, run_feature_models_lopo
 
 
 def main() -> None:
@@ -27,13 +27,32 @@ def main() -> None:
         default="compact",
         help="compact: 5 named features per modality; full: 30 per modality",
     )
+    p.add_argument(
+        "--calibration",
+        choices=["val", "lopo"],
+        default="lopo",
+        help="val: threshold from the 3 val participants; "
+        "lopo: leave-one-participant-out over train + val (13 people)",
+    )
     a = p.parse_args()
+    profiles = tuple(x.strip() for x in a.profiles.split(",") if x.strip())
+    if a.calibration == "lopo":
+        run_dir = run_feature_models_lopo(
+            config=load_yaml_config(a.config),
+            data_root=a.data_root,
+            adapter_name=a.adapter,
+            output_dir=a.output_dir,
+            profiles=profiles,
+            feature_set=a.feature_set,
+        )
+        print(f"Feature models run dir: {run_dir}")
+        return
     run_dir = run_feature_models(
         config=load_yaml_config(a.config),
         data_root=a.data_root,
         adapter_name=a.adapter,
         output_dir=a.output_dir,
-        profiles=tuple(x.strip() for x in a.profiles.split(",") if x.strip()),
+        profiles=profiles,
         fp_hour_budget=a.fp_hour_budget,
         feature_set=a.feature_set,
     )
