@@ -29,15 +29,14 @@ This is intentionally simpler than strict trigger localization and better aligne
 
 ## Latest operating point
 
-Shipped setting: `tcn_layers=1`, global normalization, trained on the train participants.
-Thresholds come from the val split (`runs/20261211_195238_9e073ccb`):
+Shipped setting: `tcn_layers=1`, global normalization, 5 s candidate windows, trained on the train participants.
+Thresholds come from the val split (`runs/20261211_212016_101a756a`):
 
-- `earbuds_glasses`: threshold `0.68`, cooldown `0.0s`
-- `glasses_only`: threshold `0.72`, cooldown `0.0s`
+- `earbuds_glasses`: threshold `0.73`, cooldown `0.0s`
+- `glasses_only`: threshold `0.735`, cooldown `0.0s`
 
 Test results at these thresholds are in `docs/event/results_latest.md`.
-A one-feature motion-std baseline is still better on test (F1 0.762 vs 0.703).
-Feature models over the whole sample reach test F1 0.87–0.89, but break the FP/hour budget on test.
+Feature models over the whole sample are better (test F1 about 0.89 with leave-one-participant-out thresholds).
 
 ## Commands
 

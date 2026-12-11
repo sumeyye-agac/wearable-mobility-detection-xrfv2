@@ -57,7 +57,7 @@ train:
     cooldown_s: 0.50
     pre_s: 0.20
     post_s: 0.40
-    window_len_s: 1.50
+    window_len_s: 5.00  # target events last 5-8 s (median 5 s); was 1.50
     overlap_min_s: 0.20
     max_windows: 24
     include_gt_windows: true
@@ -87,7 +87,7 @@ eval:
     cooldown_s: 0.50
     pre_s: 0.20
     post_s: 0.40
-    window_len_s: 1.50
+    window_len_s: 5.00  # target events last 5-8 s (median 5 s); was 1.50
     overlap_min_s: 0.20
     max_windows: 24
     include_gt_windows: false
@@ -96,7 +96,7 @@ eval:
     score_normalization: none
   trigger:
     # val-calibrated threshold of the default profile (see deployment below)
-    threshold: 0.68
+    threshold: 0.73
     smoothing_window: 5
     min_active_s: 0.30
     cooldown_s: 0.0
@@ -111,12 +111,12 @@ benchmark:
 deployment:
   metric_mode: sample_presence
   fp_hour_budget: 10
-  # Chosen on the val split for the tcn_layers=1, global-normalization
-  # checkpoint (runs/20261211_195238_9e073ccb). Test was not used.
+  # Chosen on the val split for the tcn_layers=1, global-normalization,
+  # 5 s window checkpoint (runs/20261211_212016_101a756a). Test was not used.
   operating_points:
     earbuds_glasses:
-      threshold: 0.68
+      threshold: 0.73
       cooldown_s: 0.0
     glasses_only:
-      threshold: 0.72
+      threshold: 0.735
       cooldown_s: 0.0

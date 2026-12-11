@@ -43,11 +43,12 @@ Finally, models that look at the whole 30 s sample through hand-made features re
 
 1. **The old result was measured on training data.** `test_data.h5` was a link to `train_data.h5`. The old number was 61 % F1. Retrained and tested on new participants, the same pipeline got 38 %.
 2. **Per-sample normalization erased the main signal.** Scaling each 30 s sample by its own mean and std removed the motion level. With one global scale from the train split, the same model went from 38 % to 70 % F1.
-3. **One number beat the neural model.** The raw std of the glasses gyro over 30 s (one feature, no training) got 76 % F1. `TinyTCN` only looks at 1.5 s windows and never sees the whole sample.
+3. **One number beat the neural model.** The raw std of the glasses gyro over 30 s (one feature, no training) got 76 % F1. With 1.5 s windows, `TinyTCN` got 70 %, because it never sees the whole sample.
 4. **Features over the whole sample work best.** Logistic regression and gradient boosting on whole-sample features reach about 87–90 % F1 and AUC up to 0.94.
 5. **Head orientation matters, not only motion.** Five motion-only features per device were no better than the single motion number. Adding where gravity points (axis means) and the mean levels brought the compact set close to the full set.
 6. **18 clear features are almost as good as 60 at the normal budget.** For `earbuds_glasses`: 88.3 % vs 89.3 % test F1. Under a stricter budget, and for `glasses_only`, the full set is clearly better.
-7. **The false-alarm budget does not transfer easily to new people.** People differ a lot: at the same threshold, one person gets 2 false alarms per hour and another gets 20. A threshold chosen on 3 val people broke the budget on test. Choosing it with leave-one-participant-out over 13 people, with a safety margin (7 per hour instead of 10), kept test within budget.
+7. **The window was too short.** The target events last 5–8 s (median 5 s), but `TinyTCN` saw 1.5 s windows. With 5 s windows the same 386-parameter model went from 70 % to 82 % test F1.
+8. **The false-alarm budget does not transfer easily to new people.** People differ a lot: at the same threshold, one person gets 2 false alarms per hour and another gets 20. A threshold chosen on 3 val people broke the budget on test. Choosing it with leave-one-participant-out over 13 people, with a safety margin (7 per hour instead of 10), kept test within budget.
 
 ## Task Definition
 
@@ -99,7 +100,7 @@ The split was drawn once with `numpy.random.default_rng(42)` and is fixed in `co
 
 The pipeline has two stages:
 
-1. **Candidates:** motion energy from the glasses gyroscope marks active regions. Each region becomes a fixed 1.5 s window.
+1. **Candidates:** motion energy from the glasses gyroscope marks active regions. Each region becomes a fixed window of `window_len_s` (5 s by default, 1.5 s before December 2026).
 2. **Scoring:** a small frame-wise model scores each window. The window score is the max positive probability. The trigger time is the peak frame.
 
 The model is called `TinyTCN`. Its size depends on `model.tcn_layers`:
@@ -133,15 +134,28 @@ The numbers are on the test participants, `earbuds_glasses` profile, with the th
 | Method | What it sees (input) | Size | How it decides | Test F1 (%) | Test AUC |
 |---|---|---|---|---:|---:|
 | Always positive | nothing | 0 | always says yes | 76.99 (44.9 FP/h) | – |
-| Energy only | 1.5 s candidate windows, glasses channels 3–5 | 0 | peak motion energy in any window ≥ threshold | 49.75 | – |
+| Energy only | 1.5 s candidate windows, glasses channels 3–5 (run before the window change) | 0 | peak motion energy in any window ≥ threshold | 49.75 | – |
 | Motion std | whole 30 s, raw glasses channels 3–5 | 1 number | std over 30 s ≥ threshold | 76.21 | 0.807 |
-| `TinyTCN` (1 layer) | 1.5 s candidate windows (about 102 frames × 12 channels: 6 glasses + 6 earbuds), global normalization | 386 params | score per frame → max in window → max over windows | 70.34 | 0.752 |
+| `TinyTCN` (1 layer) | 5 s candidate windows (about 341 frames × 12 channels: 6 glasses + 6 earbuds), global normalization | 386 params | score per frame → max in window → max over windows | 82.25 | 0.814 |
 | Logistic regression, compact | whole 30 s, raw signal → 9 named features per device (18) | 19 weights | weighted sum → probability ≥ threshold | 87.78 | 0.892 |
 | Gradient boosting, compact | same 18 features | 200 small trees | tree votes → probability ≥ threshold | 88.31 | 0.905 |
 | Gradient boosting, full | whole 30 s, raw signal → 30 features per device (60) | 200 small trees | same | 89.34 | 0.933 |
 
-Where the 1.5 s comes from: `window_len_s: 1.50` in the config (candidate stage, added in February 2026).
-It is a design choice for the candidate windows, not a property of the dataset.
+Why the window is 5 s: the target events last 5–8 s in the train labels (median 5 s for Walking, Standing Up and Lying Down).
+The old 1.5 s window (`window_len_s: 1.50`, a design choice from February 2026) saw only a small part of an event.
+A sweep of the window length for `TinyTCN` (1 layer, `earbuds_glasses`, threshold from val):
+
+| Window | Val F1 (%) | Test F1 (%) | Test FP/hour | Train run |
+|---|---:|---:|---:|---|
+| 1.0 s | 74.58 | 71.43 | 9.96 | `runs/20261211_211013_33cfc037` |
+| 1.5 s (old) | 75.59 | 70.34 | 10.47 | `runs/20261211_194448_5617401f` |
+| 3.0 s | 83.01 | 76.82 | 10.41 | `runs/20261211_210008_fa1fbba6` |
+| **5.0 s (default)** | **85.63** | **82.25** | 10.47 | `runs/20261211_210458_067b6077` |
+| 8.0 s | 90.11 | 82.01 | 10.98 | `runs/20261211_211422_c0f17dee` |
+
+Longer windows help a lot.
+8 s scores higher than 5 s on val. 5 s was kept because it matches the median event length, and a shorter window gives a faster decision on a device.
+This choice was not based on test.
 
 The 9 compact features per device (`src/xrfv2_edge_tal/event/features.py`, `compact_features`):
 
@@ -160,17 +174,19 @@ All models were trained on the train participants with seed 42 and global normal
 Thresholds were chosen on val under `FP/hour <= 10`.
 Test was used once per row, at that row's val threshold.
 
-### Model on test (`sample_presence`)
+### `TinyTCN` on test (`sample_presence`)
 
-| `tcn_layers` | Profile | Val threshold | F1 (%) | Precision (%) | Recall (%) | FP/hour | Budget met on test | Eval run |
-|---|---|---:|---:|---:|---:|---:|---|---|
-| 1 (386 params) | `earbuds_glasses` | 0.68 | **70.34** | 81.59 | 61.82 | 10.47 | no (just over) | `runs/20261211_195543_35b5e168` |
-| 1 (386 params) | `glasses_only` | 0.72 | **55.45** | 86.05 | 40.90 | 4.98 | yes | `runs/20261211_195616_cd3d8614` |
-| 2 (626 params) | `earbuds_glasses` | 0.74 | **48.83** | 77.99 | 35.54 | 7.54 | yes | `runs/20261211_200545_7fc7630d` |
-| 2 (626 params) | `glasses_only` | 0.795 | **52.51** | 86.21 | 37.76 | 4.53 | yes | `runs/20261211_200554_8d8aa38c` |
+| `tcn_layers` | Window | Profile | Val threshold | F1 (%) | Precision (%) | Recall (%) | FP/hour | Budget met on test | Eval run |
+|---|---|---|---:|---:|---:|---:|---:|---|---|
+| **1 (386 params)** | **5 s** | `earbuds_glasses` | 0.73 | **82.25** | 85.09 | 79.59 | 10.47 | no (just over) | `runs/20261211_212025_a6707d0d` |
+| **1 (386 params)** | **5 s** | `glasses_only` | 0.735 | **60.06** | 82.59 | 47.19 | 7.47 | yes | `runs/20261211_212032_9839504a` |
+| 1 (386 params) | 1.5 s | `earbuds_glasses` | 0.68 | 70.34 | 81.59 | 61.82 | 10.47 | no (just over) | `runs/20261211_195543_35b5e168` |
+| 1 (386 params) | 1.5 s | `glasses_only` | 0.72 | 55.45 | 86.05 | 40.90 | 4.98 | yes | `runs/20261211_195616_cd3d8614` |
+| 2 (626 params) | 1.5 s | `earbuds_glasses` | 0.74 | 48.83 | 77.99 | 35.54 | 7.54 | yes | `runs/20261211_200545_7fc7630d` |
+| 2 (626 params) | 1.5 s | `glasses_only` | 0.795 | 52.51 | 86.21 | 37.76 | 4.53 | yes | `runs/20261211_200554_8d8aa38c` |
 
-The shipped config uses `tcn_layers=1`.
-It was chosen over `tcn_layers=2` by val F1 on `earbuds_glasses` (75.59 vs 70.01), not by test.
+The shipped config uses `tcn_layers=1` with 5 s windows (calibration run `runs/20261211_212016_101a756a`).
+`tcn_layers=1` was chosen over `tcn_layers=2` by val F1 on `earbuds_glasses` (75.59 vs 70.01, both with 1.5 s windows), not by test.
 The 2-layer model has lower training loss but does worse on new participants.
 
 ### Baselines on test (`sample_presence`)
@@ -268,26 +284,52 @@ Runs: compact `runs/20261211_205356_4355caaa`, full `runs/20261211_205504_4355ca
 
 | Scorer | Profile | Val AUC | Test AUC |
 |---|---|---:|---:|
-| `tcn_layers=1`, global norm | `earbuds_glasses` | 0.789 | 0.752 |
-| `tcn_layers=1`, global norm | `glasses_only` | 0.777 | 0.699 |
-| `tcn_layers=2`, global norm | `earbuds_glasses` | 0.756 | 0.692 |
-| `tcn_layers=2`, global norm | `glasses_only` | 0.818 | 0.708 |
+| `tcn_layers=1`, 5 s window | `earbuds_glasses` | 0.845 | 0.814 |
+| `tcn_layers=1`, 5 s window | `glasses_only` | 0.798 | 0.751 |
+| `tcn_layers=1`, 1.5 s window | `earbuds_glasses` | 0.789 | 0.752 |
+| `tcn_layers=1`, 1.5 s window | `glasses_only` | 0.777 | 0.699 |
+| `tcn_layers=2`, 1.5 s window | `earbuds_glasses` | 0.756 | 0.692 |
+| `tcn_layers=2`, 1.5 s window | `glasses_only` | 0.818 | 0.708 |
 | `tcn_layers=1`, old per-sample norm | `earbuds_glasses` | 0.501 | 0.557 |
 | Motion std (no model) | glasses gyro | 0.816 | 0.807 |
 
-### Edge benchmark (`tcn_layers=1`, host CPU)
+### Edge benchmark (host CPU)
 
-Measured on a 2-core Intel Xeon @ 2.30 GHz cloud VM, PyTorch eager, batch size 1.
+Measured on a 2-core Intel Xeon @ 2.30 GHz cloud VM, in Python, batch size 1.
 This is not an on-device (phone, glasses or MCU) measurement.
+
+`TinyTCN` (1 layer, 5 s windows, PyTorch eager):
 
 | Profile | Params | Checkpoint | Model only, p50 / p95 (ms) | End to end per 30 s sample, p50 / p95 (ms) | Candidates per sample (mean) |
 |---|---:|---:|---:|---:|---:|
-| `earbuds_glasses` | 386 | 6.0 KB | 0.11 / 0.19 | 1.51 / 2.11 | 7.39 |
-| `glasses_only` | 386 | 6.0 KB | 0.08 / 0.12 | 1.08 / 1.46 | 7.39 |
+| `earbuds_glasses` | 386 | 6.0 KB | 0.13 / 0.19 | 1.97 / 3.05 | 7.20 |
+| `glasses_only` | 386 | 6.0 KB | 0.07 / 0.09 | 1.80 / 3.41 | 7.20 |
 
 "Model only" is one forward pass on a random 160-frame input (`xrfv2-edge-tal benchmark`).
 "End to end" covers normalization, candidate generation, the model on every candidate window and trigger filtering, on 200 real val samples (`scripts/benchmark_end_to_end.py`).
-Runs: `runs/20261211_200651_4355caaa`, `runs/20261211_200655_4355caaa` (model only), `runs/20261211_200653_4355caaa`, `runs/20261211_200657_4355caaa` (end to end).
+Runs: `runs/20261211_212118_dc93936e`, `runs/20261211_212122_dc93936e` (model only), `runs/20261211_212121_dc93936e`, `runs/20261211_212125_dc93936e` (end to end).
+
+Feature models (`earbuds_glasses`, scikit-learn, features + model per 30 s sample, 200 val samples):
+
+| Method | Features | Model size (pickled) | Features only, p50 (ms) | Features + model, p50 / p95 (ms) |
+|---|---:|---:|---:|---:|
+| Logistic regression | 18 | 1.6 KB | 0.51 | 0.76 / 0.84 |
+| Gradient boosting | 18 | 383 KB | 0.51 | 2.03 / 2.68 |
+| Logistic regression | 60 | 3.0 KB | 1.55 | 1.91 / 3.22 |
+| Gradient boosting | 60 | 462 KB | 1.55 | 2.81 / 4.37 |
+
+Run: `runs/20261211_212218_dc93936e` (`scripts/benchmark_feature_models.py`).
+Logistic regression is tiny. Gradient boosting is about 100 times larger, mostly because of its 200 trees.
+
+### What "edge" means here (and what it does not)
+
+This repo is designed with edge limits in mind: small models, a false-alarm budget, and CPU timing.
+It is not yet a full edge benchmark:
+
+- Nothing was run on a phone, on glasses or on a microcontroller.
+- There is no quantization (for example int8), no memory (RAM) measurement and no energy measurement.
+- The pipeline reads stored 30 s samples. It is not a streaming, real-time loop from a live sensor.
+- Timings are Python on a cloud CPU. Native code on a device can be much faster or slower.
 
 ### About the old checkpoint
 
@@ -364,8 +406,8 @@ xrfv2-edge-tal event-eval \
 - One training seed per model. Differences of a few F1 points may be noise.
 - Only 3 participants are in test, so the numbers depend on who they are. Leave-one-participant-out would be stronger.
 - The glasses IMU is assumed to be receiver index 0 of the `imu` tensor, and its gyro to be channels 3–5, as in earlier versions. This mapping is not checked against the dataset paper.
-- Latency is measured on a host CPU in Python. It is not an on-device measurement.
-- `onset_strict` and `within_segment` scores stay low because the trigger fires at the peak frame of a 1.5 s window, not at the event start.
+- Latency is measured on a host CPU in Python. It is not an on-device measurement. There is no quantization, memory or energy measurement, and no streaming loop.
+- `onset_strict` and `within_segment` scores stay low because the trigger fires at the peak frame of a candidate window, not at the event start.
 
 ## Docs
 

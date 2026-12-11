@@ -55,6 +55,18 @@ Motion-std baseline on test: F1 0.7619, precision 0.8447, recall 0.6939, FP/hour
 | Logistic regression | `glasses_only` | 0.439 | 0.8738 | 0.8307 | 0.9218 | 14.11 | 0.885 |
 | Gradient boosting | `glasses_only` | 0.510 | 0.8913 | 0.8642 | 0.9201 | 10.86 | 0.920 |
 
+## Window length (`tcn_layers=1`, `earbuds_glasses`, threshold from val)
+
+| Window | Val F1 | Test F1 | Test FP/hour | Train | Calibrate | Eval |
+|---|---:|---:|---:|---|---|---|
+| 1.0 s | 0.7458 | 0.7143 | 9.96 | `20261211_211013_33cfc037` | `20261211_211407_89bc679f` | `20261211_211416_c9659083` |
+| 1.5 s | 0.7559 | 0.7034 | 10.47 | `20261211_194448_5617401f` | `20261211_195238_9e073ccb` | `20261211_195543_35b5e168` |
+| 3.0 s | 0.8301 | 0.7682 | 10.41 | `20261211_210008_fa1fbba6` | `20261211_210444_1ad45232` | `20261211_210453_84fa93dd` |
+| 5.0 s (default) | 0.8563 | 0.8225 | 10.47 | `20261211_210458_067b6077` | `20261211_212016_101a756a` | `20261211_212025_a6707d0d` |
+| 8.0 s | 0.9011 | 0.8201 | 10.98 | `20261211_211422_c0f17dee` | `20261211_211937_b35f9593` | `20261211_211946_44fe511b` |
+
+5 s `glasses_only`: threshold 0.735, val F1 0.7369, test F1 0.6006, precision 0.8259, recall 0.4719, FP/hour 7.47 (`20261211_212032_9839504a`).
+
 ## Compact feature set (run `runs/20261211_204531_4355caaa`, 9 named features per device)
 
 | Model | Profile | Val F1 | Test F1 | Precision | Recall | FP/hour | Test AUC |
