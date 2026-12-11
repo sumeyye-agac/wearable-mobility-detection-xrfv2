@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from xrfv2_edge_tal.artifacts import create_run_dir, write_metrics
+from xrfv2_mobility.artifacts import create_run_dir, write_metrics
 
 REQUIRED_FILES = {
     "resolved_config.yaml",
@@ -15,7 +15,7 @@ REQUIRED_FILES = {
 
 def test_create_run_dir_and_metrics(tmp_path: Path) -> None:
     cfg = {"seed": 7, "model": {"name": "tiny_tcn"}}
-    run_dir = create_run_dir(tmp_path / "runs", cfg, "xrfv2-edge-tal train --seed 7")
+    run_dir = create_run_dir(tmp_path / "runs", cfg, "xrfv2-mobility train --seed 7")
 
     assert run_dir.exists()
     existing = {p.name for p in run_dir.iterdir()}

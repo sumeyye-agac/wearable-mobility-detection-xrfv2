@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from xrfv2_edge_tal.event.preprocess import normalize_modalities
+from xrfv2_mobility.event.preprocess import normalize_modalities
 
 
 def test_normalize_modalities_per_sample() -> None:

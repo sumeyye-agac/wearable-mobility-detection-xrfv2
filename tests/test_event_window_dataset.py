@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from xrfv2_edge_tal.event.window_dataset import build_windows_for_sample
+from xrfv2_mobility.event.window_dataset import build_windows_for_sample
 
 
 def test_build_windows_for_sample_labels_overlap() -> None:

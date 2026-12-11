@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from xrfv2_edge_tal.labels.xrfv2_labels import (
+from xrfv2_mobility.labels.xrfv2_labels import (
     build_binary_frame_labels,
     resolve_positive_label_ids,
     resolve_proxy_label_ids,

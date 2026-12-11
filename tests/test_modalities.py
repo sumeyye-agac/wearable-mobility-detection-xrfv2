@@ -3,8 +3,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from xrfv2_edge_tal.data.adapters import DummyAdapter
-from xrfv2_edge_tal.modalities import (
+from xrfv2_mobility.data.adapters import DummyAdapter
+from xrfv2_mobility.modalities import (
     mask_channels_by_profile,
     normalize_modality_name,
     resolve_requested_modalities,

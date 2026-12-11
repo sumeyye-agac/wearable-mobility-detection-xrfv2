@@ -16,9 +16,9 @@ import sys
 import numpy as np
 import yaml
 
-from xrfv2_edge_tal.benchmark import _build_model_from_checkpoint
-from xrfv2_edge_tal.checkpoint import load_checkpoint
-from xrfv2_edge_tal.event.eval_event import (
+from xrfv2_mobility.benchmark import _build_model_from_checkpoint
+from xrfv2_mobility.checkpoint import load_checkpoint
+from xrfv2_mobility.event.eval_event import (
     _adapter_from_name,
     _candidate_score,
     _hierarchical_candidates,
@@ -27,7 +27,7 @@ from xrfv2_edge_tal.event.eval_event import (
     _slice_or_pad_window,
     _window_frames,
 )
-from xrfv2_edge_tal.event.preprocess import normalization_config, normalize_modalities
+from xrfv2_mobility.event.preprocess import normalization_config, normalize_modalities
 
 ck, ft, split, n = sys.argv[1], float(sys.argv[2]), sys.argv[3], int(sys.argv[4])
 profile = sys.argv[5] if len(sys.argv) > 5 else "earbuds_glasses"

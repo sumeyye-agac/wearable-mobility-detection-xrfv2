@@ -6,7 +6,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from xrfv2_edge_tal.data.probe import probe_xrfv2_h5_json
+from xrfv2_mobility.data.probe import probe_xrfv2_h5_json
 
 
 def main() -> int:

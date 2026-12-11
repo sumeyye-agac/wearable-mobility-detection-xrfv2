@@ -4,8 +4,8 @@ from typing import Any
 
 import numpy as np
 
-from xrfv2_edge_tal.event.metrics import compute_event_metrics
-from xrfv2_edge_tal.event.trigger import frame_probs_to_event_triggers
+from xrfv2_mobility.event.metrics import compute_event_metrics
+from xrfv2_mobility.event.trigger import frame_probs_to_event_triggers
 
 
 def _within_segment_match(

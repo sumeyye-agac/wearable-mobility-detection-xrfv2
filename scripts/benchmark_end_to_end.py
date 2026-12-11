@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import argparse
 
-from xrfv2_edge_tal.config import load_yaml_config
-from xrfv2_edge_tal.event.latency_e2e import benchmark_end_to_end
+from xrfv2_mobility.config import load_yaml_config
+from xrfv2_mobility.event.latency_e2e import benchmark_end_to_end
 
 
 def main() -> None:

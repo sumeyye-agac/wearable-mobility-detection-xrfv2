@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import argparse
 
-from xrfv2_edge_tal.config import load_yaml_config
-from xrfv2_edge_tal.event.feature_model import run_feature_models, run_feature_models_lopo
+from xrfv2_mobility.config import load_yaml_config
+from xrfv2_mobility.event.feature_model import run_feature_models, run_feature_models_lopo
 
 
 def main() -> None:

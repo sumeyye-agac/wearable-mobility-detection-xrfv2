@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from xrfv2_edge_tal.event.candidates import (
+from xrfv2_mobility.event.candidates import (
     detect_candidates,
     motion_energy_from_glasses,
     widen_window,

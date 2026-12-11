@@ -3,8 +3,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from xrfv2_edge_tal.event.calibrate_event import calibrate_event_main
-from xrfv2_edge_tal.event.train_event import train_event_main
+from xrfv2_mobility.event.calibrate_event import calibrate_event_main
+from xrfv2_mobility.event.train_event import train_event_main
 
 
 def _config() -> dict:

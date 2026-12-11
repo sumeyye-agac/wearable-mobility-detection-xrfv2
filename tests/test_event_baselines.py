@@ -6,8 +6,8 @@ from pathlib import Path
 import h5py
 import numpy as np
 
-from xrfv2_edge_tal.config import load_yaml_config
-from xrfv2_edge_tal.event.baselines import run_baselines
+from xrfv2_mobility.config import load_yaml_config
+from xrfv2_mobility.event.baselines import run_baselines
 
 CONFIG = Path(__file__).resolve().parents[1] / "configs" / "event_presence_mobility.yaml"
 
@@ -59,7 +59,7 @@ def test_baselines_report_always_positive_and_energy(tmp_path: Path) -> None:
 
 
 def test_global_stats_keep_amplitude_differences() -> None:
-    from xrfv2_edge_tal.event.preprocess import compute_global_stats, normalize_modalities
+    from xrfv2_mobility.event.preprocess import compute_global_stats, normalize_modalities
 
     quiet = {"m": np.random.default_rng(1).normal(0.0, 0.1, size=(100, 3))}
     loud = {"m": np.random.default_rng(2).normal(0.0, 2.0, size=(100, 3))}
@@ -74,7 +74,7 @@ def test_global_stats_keep_amplitude_differences() -> None:
 
 
 def test_sample_features_shape_and_motion_signal() -> None:
-    from xrfv2_edge_tal.event.features import GROUP_FEATURES, sample_features
+    from xrfv2_mobility.event.features import GROUP_FEATURES, sample_features
 
     rng = np.random.default_rng(0)
     quiet = {"imu_gl": rng.normal(0.0, 0.1, size=(2048, 6))}
@@ -83,21 +83,21 @@ def test_sample_features_shape_and_motion_signal() -> None:
     fl, _ = sample_features(loud, fs=2048 / 30)
     assert fq.shape == (2 * len(GROUP_FEATURES),)
     assert len(names) == fq.shape[0]
-    i = names.index("imu_gl.g1.mag_std")
+    i = names.index("imu_gl.gyro.mag_std")
     assert fl[i] > 10 * fq[i]
 
 
 def test_compact_features_have_clear_names() -> None:
-    from xrfv2_edge_tal.event.features import COMPACT_FEATURES, compact_features
+    from xrfv2_mobility.event.features import COMPACT_FEATURES, compact_features
 
     x = {"imu_gl": np.random.default_rng(0).normal(size=(2048, 6))}
     values, names = compact_features(x, fs=2048 / 30)
     assert values.shape == (len(COMPACT_FEATURES),)
-    assert names[0] == "imu_gl.motion"
+    assert names[0] == "imu_gl.gyro_std"
 
 
 def test_choose_threshold_respects_budget() -> None:
-    from xrfv2_edge_tal.event.feature_model import _choose_threshold
+    from xrfv2_mobility.event.feature_model import _choose_threshold
 
     y = np.array([1, 1, 1, 0, 0, 0, 0, 0])
     s = np.array([0.9, 0.8, 0.4, 0.7, 0.3, 0.2, 0.1, 0.05])

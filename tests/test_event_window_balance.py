@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from xrfv2_edge_tal.event.train_event import _rebalance_windows
+from xrfv2_mobility.event.train_event import _rebalance_windows
 
 
 def _make_windows(num_pos: int, num_neg: int) -> list[dict[str, int]]:

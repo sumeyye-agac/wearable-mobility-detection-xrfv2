@@ -1,4 +1,4 @@
-from xrfv2_edge_tal.reproduce import extract_run_dir
+from xrfv2_mobility.reproduce import extract_run_dir
 
 
 def test_extract_run_dir_train_output() -> None:

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from xrfv2_edge_tal.data.prepare import compute_dataset_fingerprint
+from xrfv2_mobility.data.prepare import compute_dataset_fingerprint
 
 
 def test_compute_dataset_fingerprint_uses_full_and_sampled_hash_modes(tmp_path: Path) -> None:

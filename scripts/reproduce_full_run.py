@@ -14,7 +14,7 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 
-from xrfv2_edge_tal.reproduce import extract_run_dir
+from xrfv2_mobility.reproduce import extract_run_dir
 
 
 def _exec(cmd: list[str]) -> str:
@@ -69,7 +69,7 @@ def main() -> None:
     args = parse_args()
 
     train_cmd = [
-        "xrfv2-edge-tal",
+        "xrfv2-mobility",
         "event-train",
         "--config",
         str(args.config),
@@ -91,7 +91,7 @@ def main() -> None:
     checkpoint = f"{train_run}/checkpoints/last.npz"
 
     cal_cmd = [
-        "xrfv2-edge-tal",
+        "xrfv2-mobility",
         "event-calibrate",
         "--config",
         str(args.config),
@@ -128,7 +128,7 @@ def main() -> None:
     for profile_name in [p.strip() for p in str(args.profiles).split(",") if p.strip()]:
         row = best[profile_name]["best_row"]
         eval_cmd = [
-            "xrfv2-edge-tal",
+            "xrfv2-mobility",
             "event-eval",
             "--config",
             str(args.config),
@@ -161,7 +161,7 @@ def main() -> None:
     bench_runs: dict[str, str] = {}
     for profile_name in profile_list:
         bench_cmd = [
-            "xrfv2-edge-tal",
+            "xrfv2-mobility",
             "benchmark",
             "--config",
             str(args.config),

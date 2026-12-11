@@ -30,13 +30,13 @@ Never evaluate on data the model was trained on.
 
 Use:
 
-- `xrfv2-edge-tal inspect --adapter xrfv2 --data-root data/raw/xrfv2_kaggle --list-modalities --show-shapes`
+- `xrfv2-mobility inspect --adapter xrfv2 --data-root data/raw/xrfv2_kaggle --list-modalities --show-shapes`
 
 ## Event pipeline commands
 
-- train: `xrfv2-edge-tal event-train --config configs/event_presence_mobility.yaml --adapter xrfv2 --data-root data/raw/xrfv2_kaggle --profile glasses_only`
-- eval: `xrfv2-edge-tal event-eval --config configs/event_presence_mobility.yaml --adapter xrfv2 --data-root data/raw/xrfv2_kaggle --checkpoint runs/<run_id>/checkpoints/last.npz --profiles earbuds_glasses,glasses_only`
-- calibrate (on val, `eval.calibration_split`): `xrfv2-edge-tal event-calibrate --config configs/event_presence_mobility.yaml --adapter xrfv2 --data-root data/raw/xrfv2_kaggle --checkpoint runs/<run_id>/checkpoints/last.npz --profiles earbuds_glasses,glasses_only --metric-mode sample_presence --fp-hour-budget 10`
+- train: `xrfv2-mobility event-train --config configs/event_presence_mobility.yaml --adapter xrfv2 --data-root data/raw/xrfv2_kaggle --profile glasses_only`
+- eval: `xrfv2-mobility event-eval --config configs/event_presence_mobility.yaml --adapter xrfv2 --data-root data/raw/xrfv2_kaggle --checkpoint runs/<run_id>/checkpoints/last.npz --profiles earbuds_glasses,glasses_only`
+- calibrate (on val, `eval.calibration_split`): `xrfv2-mobility event-calibrate --config configs/event_presence_mobility.yaml --adapter xrfv2 --data-root data/raw/xrfv2_kaggle --checkpoint runs/<run_id>/checkpoints/last.npz --profiles earbuds_glasses,glasses_only --metric-mode sample_presence --fp-hour-budget 10`
 
 ## Output artifacts
 

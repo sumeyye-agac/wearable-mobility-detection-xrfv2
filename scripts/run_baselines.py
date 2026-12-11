@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import argparse
 
-from xrfv2_edge_tal.config import load_yaml_config
-from xrfv2_edge_tal.event.baselines import run_baselines
+from xrfv2_mobility.config import load_yaml_config
+from xrfv2_mobility.event.baselines import run_baselines
 
 
 def main() -> None:

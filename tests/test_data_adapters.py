@@ -7,8 +7,8 @@ import h5py
 import numpy as np
 import pytest
 
-from xrfv2_edge_tal.data.adapters import DummyAdapter, XRFV2H5Adapter
-from xrfv2_edge_tal.data.prepare import prepare_dataset
+from xrfv2_mobility.data.adapters import DummyAdapter, XRFV2H5Adapter
+from xrfv2_mobility.data.prepare import prepare_dataset
 
 
 def _write_tiny_xrfv2_dir(root: Path) -> None:

@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from xrfv2_edge_tal.event.eval_event import (
+from xrfv2_mobility.event.eval_event import (
     _candidate_frame,
     _candidate_score,
     _normalize_candidate_scores,

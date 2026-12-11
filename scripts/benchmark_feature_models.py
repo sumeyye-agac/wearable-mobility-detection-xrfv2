@@ -15,15 +15,15 @@ import time
 
 import numpy as np
 
-from xrfv2_edge_tal.artifacts import create_run_dir, write_metrics
-from xrfv2_edge_tal.config import load_yaml_config
-from xrfv2_edge_tal.event.eval_event import (
+from xrfv2_mobility.artifacts import create_run_dir, write_metrics
+from xrfv2_mobility.config import load_yaml_config
+from xrfv2_mobility.event.eval_event import (
     _adapter_from_name,
     _resolve_positive_ids,
     _select_modalities_for_profile,
 )
-from xrfv2_edge_tal.event.feature_model import _split_matrix
-from xrfv2_edge_tal.event.features import compact_features, sample_features
+from xrfv2_mobility.event.feature_model import _split_matrix
+from xrfv2_mobility.event.features import compact_features, sample_features
 
 
 def main() -> None:

@@ -3,9 +3,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from xrfv2_edge_tal.config import load_yaml_config
-from xrfv2_edge_tal.event.eval_event import eval_event_main
-from xrfv2_edge_tal.event.train_event import train_event_main
+from xrfv2_mobility.config import load_yaml_config
+from xrfv2_mobility.event.eval_event import eval_event_main
+from xrfv2_mobility.event.train_event import train_event_main
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 

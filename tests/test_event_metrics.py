@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from xrfv2_edge_tal.event.metrics import compute_event_metrics
-from xrfv2_edge_tal.event.trigger import filter_trigger_candidates, frame_probs_to_event_triggers
+from xrfv2_mobility.event.metrics import compute_event_metrics
+from xrfv2_mobility.event.trigger import filter_trigger_candidates, frame_probs_to_event_triggers
 
 
 def test_trigger_cooldown_and_hysteresis() -> None:

@@ -1,4 +1,4 @@
-from xrfv2_edge_tal import __version__
+from xrfv2_mobility import __version__
 
 
 def test_version_defined() -> None:
