@@ -21,6 +21,12 @@ def main() -> None:
     p.add_argument("--profiles", default="earbuds_glasses,glasses_only")
     p.add_argument("--fp-hour-budget", type=float, default=10.0)
     p.add_argument("--output-dir", default="runs")
+    p.add_argument(
+        "--feature-set",
+        choices=["full", "compact"],
+        default="compact",
+        help="compact: 5 named features per modality; full: 30 per modality",
+    )
     a = p.parse_args()
     run_dir = run_feature_models(
         config=load_yaml_config(a.config),
@@ -29,6 +35,7 @@ def main() -> None:
         output_dir=a.output_dir,
         profiles=tuple(x.strip() for x in a.profiles.split(",") if x.strip()),
         fp_hour_budget=a.fp_hour_budget,
+        feature_set=a.feature_set,
     )
     print(f"Feature models run dir: {run_dir}")
 

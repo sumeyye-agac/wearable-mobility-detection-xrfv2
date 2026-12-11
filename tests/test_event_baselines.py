@@ -85,3 +85,12 @@ def test_sample_features_shape_and_motion_signal() -> None:
     assert len(names) == fq.shape[0]
     i = names.index("imu_gl.g1.mag_std")
     assert fl[i] > 10 * fq[i]
+
+
+def test_compact_features_have_clear_names() -> None:
+    from xrfv2_edge_tal.event.features import COMPACT_FEATURES, compact_features
+
+    x = {"imu_gl": np.random.default_rng(0).normal(size=(2048, 6))}
+    values, names = compact_features(x, fs=2048 / 30)
+    assert values.shape == (len(COMPACT_FEATURES),)
+    assert names[0] == "imu_gl.motion"

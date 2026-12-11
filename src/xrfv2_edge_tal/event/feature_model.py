@@ -25,7 +25,7 @@ from xrfv2_edge_tal.event.eval_event import (
     _segments_for_sample,
     _select_modalities_for_profile,
 )
-from xrfv2_edge_tal.event.features import sample_features
+from xrfv2_edge_tal.event.features import compact_features, sample_features
 
 
 def _split_matrix(
@@ -35,6 +35,7 @@ def _split_matrix(
     profile_name: str,
     positive_ids: set[int],
     fs: float,
+    feature_set: str = "full",
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[str]]:
     source_modality = _resolve_label_source_modality(config)
     feats, labels, motion = [], [], []
@@ -49,7 +50,8 @@ def _split_matrix(
             source_modality=source_modality,
         )
         x_sel = _select_modalities_for_profile(x, config=config, profile_name=profile_name)
-        f, names = sample_features(x_sel, fs)
+        extract = compact_features if feature_set == "compact" else sample_features
+        f, names = extract(x_sel, fs)
         feats.append(f)
         labels.append(int(any(int(s["label"]) in positive_ids for s in segments)))
         motion.append(float(np.std(np.asarray(x_sel["imu_gl"])[:, 3:6])))
@@ -106,6 +108,7 @@ def run_feature_models(
     profiles: tuple[str, ...] = ("earbuds_glasses", "glasses_only"),
     fp_hour_budget: float = 10.0,
     sample_seconds: float = 30.0,
+    feature_set: str = "full",
 ) -> Path:
     from sklearn.ensemble import HistGradientBoostingClassifier
     from sklearn.linear_model import LogisticRegression
@@ -127,7 +130,7 @@ def run_feature_models(
     coefs: dict[str, Any] = {}
     for profile in profiles:
         data = {
-            s: _split_matrix(adapter, config, s, profile, positive_ids, fs)
+            s: _split_matrix(adapter, config, s, profile, positive_ids, fs, feature_set)
             for s in ("train", cal_split, rep_split)
         }
         x_tr, y_tr, _, names = data["train"]
@@ -139,7 +142,7 @@ def run_feature_models(
                 max_iter=200, learning_rate=0.05, max_leaf_nodes=15, random_state=seed
             ),
         }
-        prof: dict[str, Any] = {"num_features": len(names)}
+        prof: dict[str, Any] = {"num_features": len(names), "feature_names": names}
         for name, model in models.items():
             model.fit(x_tr, y_tr)
             out: dict[str, Any] = {}
@@ -188,6 +191,7 @@ def run_feature_models(
         {
             "task": "event_feature_models",
             "metric_mode": "sample_presence",
+            "feature_set": feature_set,
             "fp_hour_budget": fp_hour_budget,
             "calibration_split": cal_split,
             "report_split": rep_split,
